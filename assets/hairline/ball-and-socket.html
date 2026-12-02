@@ -1,0 +1,1005 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hairline figure</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: light; --ground: #ffffff; --ink: #232327; --muted: #6f6f78; --line: #e0e0e4; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { color-scheme: dark; --ground: #08090a; --ink: #d0d6e0; --muted: #8a8c95; --line: #29292d; }
+  }
+  :root[data-theme="dark"] { color-scheme: dark; --ground: #08090a; --ink: #d0d6e0; --muted: #8a8c95; --line: #29292d; }
+  :root[data-theme="light"] { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px 16px;
+    background: var(--ground); color: var(--ink);
+    font: 13px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased;
+  }
+  main { width: 100%; max-width: 640px; }
+  .plate { position: relative; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .tag, .label, output, button { font: 11px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0.02em; }
+  .tag { position: absolute; top: 12px; z-index: 1; color: var(--muted); pointer-events: none; }
+  #name { left: 14px; }
+  #read { right: 14px; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 14px; }
+  .label { color: var(--muted); }
+  input[type="range"] {
+    flex: 1 1 96px; min-width: 0; height: 32px; margin: 0; background: transparent; cursor: pointer;
+    -webkit-appearance: none; appearance: none;
+  }
+  input[type="range"]::-webkit-slider-runnable-track { height: 1px; background: var(--muted); }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 13px; height: 13px; margin-top: -6px; border-radius: 50%;
+    border: 1px solid var(--ink); background: var(--ground);
+  }
+  input[type="range"]::-moz-range-track { height: 1px; background: var(--muted); }
+  input[type="range"]::-moz-range-thumb { width: 11px; height: 11px; border-radius: 50%; border: 1px solid var(--ink); background: var(--ground); }
+  input[type="range"]:focus-visible, button:focus-visible { outline: 1.5px solid var(--ink); outline-offset: 2px; }
+  output { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
+  button {
+    height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px;
+    background: transparent; color: var(--ink); cursor: pointer;
+  }
+  #play[aria-pressed="true"] { background: var(--ink); color: var(--ground); border-color: var(--ink); }
+  #means { margin: 14px 0 0; text-wrap: pretty; }
+  #rules { margin: 6px 0 0; line-height: 1.6; }
+  #error { margin: 12px 0 0; padding-left: 10px; border-left: 1px solid var(--ink); }
+</style>
+<script>window.__hlHold = 1; addEventListener("message", (e) => { const v = e.data && e.data.hl; if (typeof v === "number") { window.__hlHold = v; if (window.__hlSet) window.__hlSet(v); } });</script>
+<style id="embed">
+  :root, :root[data-theme] { color-scheme: dark; --ground: #0a0a0b; --ink: #eef1f6; --muted: #a9adb8; --line: transparent; }
+  html, body { height: 100%; }
+  body { min-height: 0; display: block; padding: 0; background: #0a0a0b; overflow: hidden; }
+  main { max-width: none; height: 100%; }
+  .plate { height: 100%; border: 0; border-radius: 0; }
+  #stage { height: 100%; width: auto; max-width: 100%; aspect-ratio: 400 / 320; margin: 0 auto; }
+  #stage svg { display: block; width: 100%; height: 100%; }
+  #stage svg .fo { fill: #4a4e57; }
+  #stage svg .hole { fill: #0a0a0b; stroke: #0a0a0b; stroke-width: 0.8px; fill-rule: evenodd; }
+  #stage svg .fo.inner { fill: #2b2e34; }
+  #stage svg .nf:not(.sil):not(.hi) { stroke: #16171b; }
+  .controls, #means, #rules, .tag { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div class="plate">
+    <span class="tag" id="name"></span>
+    <span class="tag" id="read"></span>
+    <div id="stage"></div>
+  </div>
+  <div class="controls">
+    <label class="label" for="intensity">intensity</label>
+    <input id="intensity" type="range" min="0" max="1" step="0.01" value="0.5">
+    <output id="value" for="intensity"></output>
+    <span class="label">theme</span>
+    <button id="theme" type="button" aria-label="Switch between the light and the dark theme"></button>
+    <span class="label">play</span>
+    <button id="play" type="button" aria-pressed="false">play</button>
+  </div>
+  <p id="means"></p>
+  <p id="rules" class="label"></p>
+  <p id="error" role="alert" hidden></p>
+</main>
+<script id="hl-kernel">
+/* hairline kernel sha256:346b48bdef2cdfafd5343eba01494255cf75f9c078e6fcd1aafc62bab62980a1 */
+/*
+ * HL: everything a figure may call. Read this index; the code under it is the
+ * package's src/core, unchanged, and a figure should not need to read it.
+ *
+ * Every figure is drawn in a 400 × 320 viewBox. World space is x/y on the
+ * ground and z up. Plates are filled with the ground colour and painted back
+ * to front, so a nearer one covers a farther one: append in that order. At
+ * the default camera, Cam(45, 0.5, S), +x runs down to the right and +y down
+ * to the left, so the corner with the largest x and y is nearest the viewer:
+ * append by ascending x + y, from the far corner (smallest x and y) to it.
+ *
+ * Camera
+ *   Cam(azDeg, k, S)                       a camera: azimuth in degrees, k = sin(elevation) (0.5 is the 2:1 view), S = scale
+ *   fit(C, points, cx, cy)                 centres the box of [x, y, z] points on (cx, cy); call it once, before proj
+ *                                          it only centres, it never scales: choose S by trying values, with the most extreme pose in points.
+ *                                          The six figures use S 1.42 to 2.12; the boxes they fit come out 230 to 310 wide and 180 to 245 tall
+ *   proj(C)                                returns P(x, y, z), which gives [sx, sy]
+ *   unproj(C, sx, sy, z)                   the world [x, y] under a screen point, on the plane at height z
+ *   facing(C)                              returns front(sample): whether a ring sample faces the camera
+ * Rounded solids
+ *   rrect(u0, v0, u1, v1, r, n)            a rounded rectangle, as a ring of samples {u, v, nu, nv}
+ *   circ(R, n)                             a circle, as a ring
+ *   rings(x0, y0, x1, y1, r, b)            [ring, inner]: a rounded footprint and its crease ring, inset by b
+ *                                          r, the corner radius, is cut to half the shorter side. b, the crease's inset in world units
+ *                                          (0.6 to 2.2 in the figures), must stay under half the shorter side or the crease turns inside out
+ *   prism(P, front, ring, inner, z0, z1)   {sil, crease}: a solid standing from z0 to z1, as two path strings
+ *   ringAt(P, ring, z)                     the ring's points, projected at height z
+ *   run(ring, keep)                        the one cyclic run of samples that pass keep
+ *   hull(points)                           the convex hull of screen points
+ *   extremes(P, ring)                      [left, right, nearest] samples: where dashed drops fall from
+ *   fillet(points, radii, n)               rounds every vertex of a closed polygon; returns the new points
+ *                                          radii is an array, one radius per vertex, each cut to half its shorter edge; a single number gives NaN.
+ *                                          n is the steps round each corner, default 4: each vertex becomes n + 1 points
+ *   ghost(P, front, ring, z0, depth)       a reflection's path {d, y0, y1}; reflect() draws it for you
+ * Paths and numbers
+ *   poly(points)                           a closed path string
+ *   open(points)                           an open polyline string
+ *   seg(a, b)                              one segment between two screen points [sx, sy], as its own subpath; project world points with P first
+ *   clamp(v, a, b)
+ *   lerp(a, b, t)
+ *   rad(deg)
+ *   r2(n)                                  two decimals
+ * The continuous clock: one spring per moving number
+ *   spring(x, opts)                        at rest on x; write .t to retarget; opts {k, c, m, eps}, default k 100, c 18, m 1
+ *   stepS(sp, dt)                          advances by dt seconds; returns whether it is still moving
+ * The discrete clock: a 700ms tween on (.32, .72, 0, 1)
+ *   tween(v, dur)                          at rest on v; dur defaults to 700 (ms)
+ *   tset(tw, to, now, delay)               retargets from where it is, after delay ms: the stagger
+ *                                          the same target again does nothing, so calling it on every pointer move is safe
+ *   tval(tw, now)                          its value at now
+ *   tdone(tw, now)                         whether it has landed
+ *   bezier(x1, y1, x2, y2)                 a CSS cubic-bezier, as a function of progress
+ *   EASE_LIFT                              the lift curve itself
+ *   reducedMotion()                        true when the reader asked for less motion; springs and tweens already land at once
+ *   setReducedMotion(on)                   the loop's business, not a figure's
+ * Drawing
+ *   mk(tag, attrs, parent)                 one svg element: the only way a figure makes a node
+ *   solid(parent)                          {g, sil, cr}: a group holding a silhouette path and a crease path
+ *   put(solid, paths)                      writes prism()'s {sil, crease} into solid()'s {sil, cr}: sil into sil, crease into cr
+ *   flatDot(parent, C, r, cls)             a dot lying on the ground plane; cls is "dot", "dot m" or "dot off"
+ *   place(el, point)                       moves a dot or a circle to [sx, sy]
+ *   reflect(svg, parent, P, front, ring, z0, depth)   a fading mirror under a solid
+ *   fade(svg, y0, y1, a0)                  a vertical fade, as a mask; returns the value for a mask attribute
+ * Life
+ *   register(stage, tick)                  joins the one frame loop; tick(dt in seconds, now in ms) returns true to ask for another frame; gives {wake, unregister}
+ *   pointer(stage, handlers)               {move(point), down(point), leave()}, points in viewBox units; returns its disposer
+ *   disposer()                             {add, on, dispose}: collects tear-down, so destroy is bag.dispose
+ * The bench's business, not a figure's
+ *   css(lightDark)
+ *   inject(root)
+ *   tour(stage, stops, onStop)             an unseen pointer that walks the stops, [x, y] in viewBox units or null to leave, and gives way to a real one; onStop(i) on each arrival; returns {stop}
+ *   LAP                                    the default stops: a diamond around the centre, then a leave
+ *
+ * Classes, on path, polygon, ellipse and line. They are the whole palette; a
+ * figure sets no colour, width or fill of its own.
+ *     (none)   filled with the ground colour, medium stroke
+ *     sil      the silhouette's stroke        hi    the bright stroke: the only highlight
+ *     lo       the dim stroke                 nf    no fill        fo   fill only, no stroke
+ *     dash     a dashed guide
+ *     dot      a bright dot                   dot m   a medium dot     dot off   a dim dot
+ */
+var HL = (() => {
+  var __defProp = Object.defineProperty;
+  var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+  var __getOwnPropNames = Object.getOwnPropertyNames;
+  var __hasOwnProp = Object.prototype.hasOwnProperty;
+  var __export = (target, all) => {
+    for (var name in all)
+      __defProp(target, name, { get: all[name], enumerable: true });
+  };
+  var __copyProps = (to, from, except, desc) => {
+    if (from && typeof from === "object" || typeof from === "function") {
+      for (let key of __getOwnPropNames(from))
+        if (!__hasOwnProp.call(to, key) && key !== except)
+          __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+    }
+    return to;
+  };
+  var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
+
+  // packages/hairline/src/core/kernel.ts
+  var kernel_exports = {};
+  __export(kernel_exports, {
+    Cam: () => Cam,
+    EASE_LIFT: () => EASE_LIFT,
+    LAP: () => LAP,
+    bezier: () => bezier,
+    circ: () => circ,
+    clamp: () => clamp,
+    css: () => css,
+    disposer: () => disposer,
+    extremes: () => extremes,
+    facing: () => facing,
+    fade: () => fade,
+    fillet: () => fillet,
+    fit: () => fit,
+    flatDot: () => flatDot,
+    ghost: () => ghost,
+    hull: () => hull,
+    inject: () => inject,
+    lerp: () => lerp,
+    mk: () => mk,
+    open: () => open,
+    place: () => place,
+    pointer: () => pointer,
+    poly: () => poly,
+    prism: () => prism,
+    proj: () => proj,
+    put: () => put,
+    r2: () => r2,
+    rad: () => rad,
+    reducedMotion: () => reducedMotion,
+    reflect: () => reflect,
+    register: () => register,
+    ringAt: () => ringAt,
+    rings: () => rings,
+    rrect: () => rrect,
+    run: () => run,
+    seg: () => seg,
+    setReducedMotion: () => setReducedMotion,
+    solid: () => solid,
+    spring: () => spring,
+    stepS: () => stepS,
+    tdone: () => tdone,
+    tour: () => tour,
+    tset: () => tset,
+    tval: () => tval,
+    tween: () => tween,
+    unproj: () => unproj
+  });
+
+  // packages/hairline/src/core/iso.ts
+  var clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  var lerp = (a, b, t) => a + (b - a) * t;
+  var rad = (d) => d * Math.PI / 180;
+  var r2 = (n) => Math.round(n * 100) / 100;
+  var poly = (pts) => "M" + pts.map((p) => r2(p[0]) + " " + r2(p[1])).join("L") + "Z";
+  var seg = (a, b) => `M${r2(a[0])} ${r2(a[1])}L${r2(b[0])} ${r2(b[1])}`;
+  var open = (pts) => pts.length < 2 ? "" : "M" + pts.map((p) => r2(p[0]) + " " + r2(p[1])).join("L");
+  var Cam = (azDeg, k, S) => ({ az: rad(azDeg), k, S, ox: 0, oy: 0 });
+  function proj(C) {
+    const c = Math.cos(C.az), s = Math.sin(C.az), zf = Math.sqrt(1 - C.k * C.k);
+    return (x, y, z) => {
+      const X = x * c - y * s, Y = x * s + y * c;
+      return [C.ox + C.S * X, C.oy + C.S * (Y * C.k - z * zf)];
+    };
+  }
+  function unproj(C, sx, sy, z) {
+    const c = Math.cos(C.az), s = Math.sin(C.az), zf = Math.sqrt(1 - C.k * C.k);
+    const X = (sx - C.ox) / C.S, Y = ((sy - C.oy) / C.S + z * zf) / C.k;
+    return [X * c + Y * s, -X * s + Y * c];
+  }
+  function fit(C, pts, cx, cy) {
+    C.ox = 0;
+    C.oy = 0;
+    const P = proj(C);
+    let a = 1e9, b = -1e9, c = 1e9, d = -1e9;
+    for (const p of pts) {
+      const q = P(p[0], p[1], p[2]);
+      a = Math.min(a, q[0]);
+      b = Math.max(b, q[0]);
+      c = Math.min(c, q[1]);
+      d = Math.max(d, q[1]);
+    }
+    C.ox = cx - (a + b) / 2;
+    C.oy = cy - (c + d) / 2;
+  }
+  function rrect(u0, v0, u1, v1, r, n = 4) {
+    r = Math.max(0, Math.min(r, (u1 - u0) / 2, (v1 - v0) / 2));
+    const out = [];
+    for (const [cu, cv, a0] of [[u1 - r, v1 - r, 0], [u0 + r, v1 - r, 90], [u0 + r, v0 + r, 180], [u1 - r, v0 + r, 270]])
+      for (let k = 0; k <= n; k++) {
+        const a = rad(a0 + 90 * k / n), ca = Math.cos(a), sa = Math.sin(a);
+        out.push({ u: cu + r * ca, v: cv + r * sa, nu: ca, nv: sa });
+      }
+    return out;
+  }
+  function circ(R, n = 96) {
+    const out = [];
+    for (let k = 0; k < n; k++) {
+      const a = k / n * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+      out.push({ u: R * ca, v: R * sa, nu: ca, nv: sa });
+    }
+    return out;
+  }
+  function hull(input) {
+    const pts = input.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const x = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const lo = [], up = [];
+    for (const p of pts) {
+      while (lo.length > 1 && x(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop();
+      lo.push(p);
+    }
+    for (let i = pts.length - 1; i >= 0; i--) {
+      const p = pts[i];
+      while (up.length > 1 && x(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop();
+      up.push(p);
+    }
+    lo.pop();
+    up.pop();
+    return lo.concat(up);
+  }
+  var ringAt = (P, ring, z) => ring.map((q) => P(q.u, q.v, z));
+  var facing = (C) => {
+    const s = Math.sin(C.az), c = Math.cos(C.az);
+    return (q) => q.nu * s + q.nv * c >= -1e-6;
+  };
+  function run(ring, keep) {
+    const n = ring.length;
+    let s = -1;
+    for (let i = 0; i < n; i++) if (keep(ring[i]) && !keep(ring[(i + n - 1) % n])) {
+      s = i;
+      break;
+    }
+    if (s < 0) return keep(ring[0]) ? ring.slice() : [];
+    const out = [];
+    for (let k = 0; k < n && keep(ring[(s + k) % n]); k++) out.push(ring[(s + k) % n]);
+    return out;
+  }
+  function prism(P, front, ring, inner, z0, z1) {
+    return {
+      sil: poly(hull(ringAt(P, ring, z1).concat(ringAt(P, ring, z0)))),
+      crease: inner ? open(ringAt(P, run(inner, front), z1)) : ""
+    };
+  }
+  var rings = (x0, y0, x1, y1, r, b) => [
+    rrect(x0, y0, x1, y1, r),
+    rrect(x0 + b, y0 + b, x1 - b, y1 - b, Math.max(0.3, r - b))
+  ];
+  function extremes(P, ring) {
+    const pr = ring.map((q) => P(q.u, q.v, 0));
+    let a = 0, b = 0, c = 0;
+    pr.forEach((p, k) => {
+      if (p[0] < pr[a][0]) a = k;
+      if (p[0] > pr[b][0]) b = k;
+      if (p[1] > pr[c][1]) c = k;
+    });
+    return [ring[a], ring[b], ring[c]];
+  }
+  function fillet(pts, rs, n = 4) {
+    const m = pts.length, out = [];
+    for (let i = 0; i < m; i++) {
+      const a = pts[(i + m - 1) % m], p = pts[i], b = pts[(i + 1) % m];
+      const la = Math.hypot(a[0] - p[0], a[1] - p[1]), lb = Math.hypot(b[0] - p[0], b[1] - p[1]);
+      const t = Math.min(rs[i], la / 2, lb / 2);
+      const p1 = [p[0] + (a[0] - p[0]) / la * t, p[1] + (a[1] - p[1]) / la * t];
+      const p2 = [p[0] + (b[0] - p[0]) / lb * t, p[1] + (b[1] - p[1]) / lb * t];
+      for (let k = 0; k <= n; k++) {
+        const s = k / n, w = 1 - s;
+        out.push([w * w * p1[0] + 2 * w * s * p[0] + s * s * p2[0], w * w * p1[1] + 2 * w * s * p[1] + s * s * p2[1]]);
+      }
+    }
+    return out;
+  }
+  function ghost(P, front, ring, z0, depth) {
+    const f = run(ring, front), lowP = ringAt(P, f, z0 - depth);
+    return {
+      d: open(lowP) + [f[0], f[f.length - 1]].map((q) => seg(P(q.u, q.v, z0), P(q.u, q.v, z0 - depth))).join(""),
+      y0: Math.min(...ringAt(P, f, z0).map((p) => p[1])),
+      y1: Math.max(...lowP.map((p) => p[1])) + 2
+    };
+  }
+
+  // packages/hairline/src/core/motion.ts
+  var reduced = false;
+  var setReducedMotion = (on) => {
+    reduced = on;
+  };
+  var reducedMotion = () => reduced;
+  function spring(x, o = {}) {
+    return { x, v: 0, t: x, k: o.k ?? 100, c: o.c ?? 18, m: o.m ?? 1, eps: o.eps ?? 0.01 };
+  }
+  function stepS(sp, dt) {
+    if (reduced) {
+      sp.x = sp.t;
+      sp.v = 0;
+      return false;
+    }
+    const n = Math.max(1, Math.ceil(dt * 240)), h = dt / n;
+    for (let i = 0; i < n; i++) {
+      const a = (-sp.k * (sp.x - sp.t) - sp.c * sp.v) / sp.m;
+      sp.v += a * h;
+      sp.x += sp.v * h;
+    }
+    if (Math.abs(sp.x - sp.t) < sp.eps && Math.abs(sp.v) < sp.eps * 10) {
+      sp.x = sp.t;
+      sp.v = 0;
+      return false;
+    }
+    return true;
+  }
+  function bezier(x1, y1, x2, y2) {
+    const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx;
+    const cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
+    const X = (u) => ((ax * u + bx) * u + cx) * u;
+    const Y = (u) => ((ay * u + by) * u + cy) * u;
+    const dX = (u) => (3 * ax * u + 2 * bx) * u + cx;
+    return (t) => {
+      if (t <= 0) return 0;
+      if (t >= 1) return 1;
+      let u = t;
+      for (let i = 0; i < 8; i++) {
+        const e = X(u) - t;
+        if (Math.abs(e) < 1e-5) break;
+        const d = dX(u);
+        if (Math.abs(d) < 1e-6) break;
+        u -= e / d;
+      }
+      if (!(u >= 0 && u <= 1) || Math.abs(X(u) - t) > 1e-4) {
+        let lo = 0, hi = 1;
+        u = t;
+        for (let i = 0; i < 24; i++) {
+          if (X(u) < t) lo = u;
+          else hi = u;
+          u = (lo + hi) / 2;
+        }
+      }
+      return Y(u);
+    };
+  }
+  var EASE_LIFT = bezier(0.32, 0.72, 0, 1);
+  var tween = (v, dur = 700) => ({ from: v, to: v, t0: -1e9, dur });
+  var tval = (tw, now) => {
+    const p = clamp((now - tw.t0) / tw.dur, 0, 1);
+    return tw.from + (tw.to - tw.from) * (reduced ? 1 : EASE_LIFT(p));
+  };
+  var tset = (tw, to, now, delay) => {
+    if (tw.to === to) return;
+    tw.from = tval(tw, now);
+    tw.to = to;
+    tw.t0 = now + delay;
+  };
+  var tdone = (tw, now) => reduced || now >= tw.t0 + tw.dur;
+
+  // packages/hairline/src/core/stage.ts
+  var NS = "http://www.w3.org/2000/svg";
+  function mk(tag, attrs, parent) {
+    const e = document.createElementNS(NS, tag);
+    if (attrs) for (const k in attrs) e.setAttribute(k, String(attrs[k]));
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function solid(parent) {
+    const g = mk("g", {}, parent);
+    return { g, sil: mk("path", { class: "sil" }, g), cr: mk("path", { class: "nf lo" }, g) };
+  }
+  var put = (el, s) => {
+    el.sil.setAttribute("d", s.sil);
+    el.cr.setAttribute("d", s.crease);
+  };
+  var flatDot = (parent, C, r, cls) => mk("ellipse", { rx: r2(r * C.S), ry: r2(r * C.S * C.k), class: cls }, parent);
+  var place = (el, q) => {
+    el.setAttribute("cx", String(r2(q[0])));
+    el.setAttribute("cy", String(r2(q[1])));
+  };
+  var fid = 0;
+  function fade(svg, y0, y1, a0 = 0.7) {
+    const id = "hl-fd" + ++fid, defs = mk("defs", {}, svg);
+    const lg = mk("linearGradient", { id: id + "g", gradientUnits: "userSpaceOnUse", x1: 0, y1: r2(y0), x2: 0, y2: r2(y1) }, defs);
+    mk("stop", { offset: 0, "stop-color": "#fff", "stop-opacity": a0 }, lg);
+    mk("stop", { offset: 1, "stop-color": "#fff", "stop-opacity": 0 }, lg);
+    const m = mk("mask", { id, maskUnits: "userSpaceOnUse", x: 0, y: 0, width: 400, height: 320 }, defs);
+    mk("rect", { x: 0, y: 0, width: 400, height: 320, fill: `url(#${id}g)` }, m);
+    return `url(#${id})`;
+  }
+  function reflect(svg, parent, P, front, ring, z0, depth) {
+    const r = ghost(P, front, ring, z0, depth);
+    const gh = mk("g", { class: "ghost", mask: fade(svg, r.y0, r.y1) }, parent);
+    mk("path", { d: r.d }, gh);
+  }
+  var boards = [];
+  var byStage = /* @__PURE__ */ new Map();
+  var raf = 0;
+  var last = 0;
+  var io = null;
+  var rm = null;
+  function frame() {
+    const now = performance.now();
+    const dt = Math.min(0.05, Math.max(0, (now - last) / 1e3));
+    last = now;
+    let any = false;
+    for (const b of boards.slice()) if (b.vis && b.awake) {
+      try {
+        b.awake = !!b.tick(dt, now);
+      } catch (err) {
+        b.awake = false;
+        setTimeout(() => {
+          throw err;
+        });
+      }
+      any = any || b.awake;
+    }
+    raf = any ? requestAnimationFrame(frame) : 0;
+  }
+  function wake(b) {
+    b.awake = true;
+    if (!raf) {
+      last = performance.now();
+      raf = requestAnimationFrame(frame);
+    }
+  }
+  var onMotion = () => {
+    setReducedMotion(!!rm?.matches);
+    boards.forEach(wake);
+  };
+  function start() {
+    if (io) return;
+    io = new IntersectionObserver((es) => {
+      for (const e of es) {
+        const set = byStage.get(e.target);
+        if (!set) continue;
+        for (const b of set) {
+          b.vis = e.isIntersecting;
+          if (b.vis) wake(b);
+        }
+      }
+    }, { rootMargin: "80px" });
+    rm = matchMedia("(prefers-reduced-motion: reduce)");
+    setReducedMotion(rm.matches);
+    rm.addEventListener("change", onMotion);
+  }
+  function stop() {
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+    io?.disconnect();
+    io = null;
+    rm?.removeEventListener("change", onMotion);
+    rm = null;
+  }
+  function register(stage, tick) {
+    start();
+    const b = { stage, tick, vis: false, awake: true };
+    boards.push(b);
+    const peers = byStage.get(stage);
+    if (peers) {
+      for (const p of peers) b.vis = p.vis;
+      peers.add(b);
+      if (b.vis) wake(b);
+    } else {
+      byStage.set(stage, /* @__PURE__ */ new Set([b]));
+      io.observe(stage);
+    }
+    tick(0, performance.now());
+    let gone = false;
+    return {
+      wake: () => {
+        if (!gone) wake(b);
+      },
+      unregister: () => {
+        if (gone) return;
+        gone = true;
+        boards = boards.filter((x) => x !== b);
+        const set = byStage.get(stage);
+        if (set) {
+          set.delete(b);
+          if (!set.size) {
+            byStage.delete(stage);
+            io?.unobserve(stage);
+          }
+        }
+        if (!boards.length) stop();
+      }
+    };
+  }
+  var handlers = /* @__PURE__ */ new WeakMap();
+  var touring = /* @__PURE__ */ new WeakMap();
+  function pointer(stage, on) {
+    handlers.set(stage, on);
+    let tm = 0;
+    const pt = (e) => {
+      const r = stage.getBoundingClientRect();
+      return [(e.clientX - r.left) / r.width * 400, (e.clientY - r.top) / r.height * 320];
+    };
+    const move = (e) => {
+      clearTimeout(tm);
+      touring.get(stage)?.hold();
+      on.move(pt(e), e);
+    };
+    const down = (e) => {
+      clearTimeout(tm);
+      touring.get(stage)?.hold();
+      if (e.pointerType !== "mouse") stage.releasePointerCapture?.(e.pointerId);
+      if (on.down) on.down(pt(e), e);
+      else on.move(pt(e), e);
+    };
+    const leave = (e) => {
+      clearTimeout(tm);
+      tm = window.setTimeout(() => {
+        on.leave(e);
+        touring.get(stage)?.release();
+      }, e.pointerType === "mouse" ? 0 : 1400);
+    };
+    stage.addEventListener("pointermove", move);
+    stage.addEventListener("pointerdown", down);
+    stage.addEventListener("pointerleave", leave);
+    return () => {
+      clearTimeout(tm);
+      if (handlers.get(stage) === on) handlers.delete(stage);
+      stage.removeEventListener("pointermove", move);
+      stage.removeEventListener("pointerdown", down);
+      stage.removeEventListener("pointerleave", leave);
+    };
+  }
+  var LAP = [[128, 150], [200, 118], [272, 150], [200, 206], null];
+  var TRAVEL = 900;
+  var DWELL = 1200;
+  var REST = 1800;
+  var RESUME = 1200;
+  var STAGGER = 450;
+  var GHOST = { pointerType: "ghost" };
+  var started = 0;
+  function entry([x, y]) {
+    const dx = x - 200, dy = y - 160;
+    if (!dx && !dy) return [200, 320];
+    const k = Math.min(dx ? (dx > 0 ? 200 : -200) / dx : Infinity, dy ? (dy > 0 ? 160 : -160) / dy : Infinity);
+    return [200 + dx * k, 160 + dy * k];
+  }
+  function tour(stage, stops, onStop) {
+    let i = 0;
+    let wait = RESUME + STAGGER * (started++ % 4);
+    let t = -1;
+    let at = null;
+    let origin = [200, 320];
+    let hand = false, keys = stage.contains(stage.ownerDocument.activeElement);
+    let gone = false;
+    const leave = () => {
+      at = null;
+      t = -1;
+      handlers.get(stage)?.leave(GHOST);
+    };
+    const tick = (dt) => {
+      if (hand || keys || !stops.length) return false;
+      if (reducedMotion()) {
+        if (at) leave();
+        return false;
+      }
+      if (wait > 0) {
+        wait -= dt * 1e3;
+        return true;
+      }
+      const stop2 = stops[i];
+      if (stop2 === null) {
+        if (at) leave();
+        onStop?.(i);
+        i = (i + 1) % stops.length;
+        wait = REST;
+        return true;
+      }
+      const h = handlers.get(stage);
+      if (!h) return true;
+      if (t < 0) {
+        origin = at ?? entry(stop2);
+        t = 0;
+      }
+      t = Math.min(TRAVEL, t + dt * 1e3);
+      const k = EASE_LIFT(t / TRAVEL);
+      at = [origin[0] + (stop2[0] - origin[0]) * k, origin[1] + (stop2[1] - origin[1]) * k];
+      h.move(at, GHOST);
+      if (t < TRAVEL) return true;
+      onStop?.(i);
+      i = (i + 1) % stops.length;
+      t = -1;
+      wait = DWELL;
+      return true;
+    };
+    const take = () => {
+      at = null;
+      t = -1;
+    };
+    const give = () => {
+      if (hand || keys) return;
+      i = 0;
+      t = -1;
+      wait = RESUME;
+      board.wake();
+    };
+    const me = {
+      hold: () => {
+        hand = true;
+        take();
+      },
+      release: () => {
+        if (!hand) return;
+        hand = false;
+        give();
+      }
+    };
+    const focusIn = () => {
+      keys = true;
+      take();
+    };
+    const focusOut = (e) => {
+      if (keys && !stage.contains(e.relatedTarget)) {
+        keys = false;
+        give();
+      }
+    };
+    stage.addEventListener("focusin", focusIn);
+    stage.addEventListener("focusout", focusOut);
+    touring.set(stage, me);
+    const board = register(stage, tick);
+    return {
+      stop: () => {
+        if (gone) return;
+        gone = true;
+        board.unregister();
+        stage.removeEventListener("focusin", focusIn);
+        stage.removeEventListener("focusout", focusOut);
+        if (touring.get(stage) === me) touring.delete(stage);
+        if (at) leave();
+      }
+    };
+  }
+  function disposer() {
+    let fns = [];
+    return {
+      add: (fn) => {
+        fns.push(fn);
+      },
+      on: (target, type, fn, opts) => {
+        const h = fn;
+        target.addEventListener(type, h, opts);
+        fns.push(() => target.removeEventListener(type, h, opts));
+      },
+      dispose: () => {
+        const run2 = fns;
+        fns = [];
+        for (let i = run2.length - 1; i >= 0; i--) run2[i]();
+      }
+    };
+  }
+
+  // packages/hairline/src/core/styles.ts
+  var LIGHT = { plate: "#ffffff", hi: "#232327", edge: "#a4a4ac", mid: "#c3c3c9", lo: "#e0e0e4" };
+  var DARK = { plate: "#08090a", hi: "#d0d6e0", edge: "#5b5d64", mid: "#3e3e44", lo: "#29292d" };
+  var KEYS = ["plate", "hi", "edge", "mid", "lo"];
+  var vars = (p) => KEYS.map((k) => `--hl-${k}:var(--hairline-${k},${p[k]});`).join("");
+  var EASE = "cubic-bezier(0.5,0,0.1,1)";
+  var SVG = ":where([data-hairline]>svg)";
+  function css(lightDark) {
+    const both = Object.fromEntries(KEYS.map((k) => [k, `light-dark(${LIGHT[k]},${DARK[k]})`]));
+    return [
+      // the box, and the palette: light unless something below says otherwise
+      `:where([data-hairline]){display:block;position:relative;aspect-ratio:5/4;touch-action:pan-y;user-select:none;-webkit-user-select:none;--hl-sw:var(--hairline-stroke,0.9);${vars(LIGHT)}}`,
+      // the page's color-scheme
+      lightDark ? `:where([data-hairline]){${vars(both)}}` : "",
+      // an ancestor that says dark
+      `:where(.dark,[data-theme="dark"]) :where([data-hairline]){${vars(DARK)}}`,
+      // the figure's own theme option
+      `:where([data-hairline][data-hairline-theme="light"]){${vars(LIGHT)}}`,
+      `:where([data-hairline][data-hairline-theme="dark"]){${vars(DARK)}}`,
+      `:where([data-hairline]:focus-visible){outline:1.5px solid var(--hl-hi);outline-offset:2px}`,
+      `${SVG}{position:absolute;inset:0;width:100%;height:100%;display:block}`,
+      // Riffle's live region: read, not seen
+      `:where([data-hairline]>[data-hairline-live]){position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}`,
+      // the drawing: plates are filled with the plate colour and painted back to front
+      `${SVG} :where(path,polygon,ellipse,line){fill:var(--hl-plate);stroke:var(--hl-mid);stroke-width:var(--hl-sw);vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round;transition:stroke 260ms ${EASE}}`,
+      `${SVG} :where(.nf){fill:none}`,
+      `${SVG} :where(.fo){stroke:none}`,
+      `${SVG} :where(.sil){stroke:var(--hl-edge)}`,
+      `${SVG} :where(.hi){stroke:var(--hl-hi)}`,
+      `${SVG} :where(.lo){stroke:var(--hl-lo)}`,
+      `${SVG} :where(.dash){stroke-dasharray:1 3}`,
+      `${SVG} :where(.dot){stroke:none;fill:var(--hl-hi);transition:fill 260ms ${EASE}}`,
+      `${SVG} :where(.dot.m){fill:var(--hl-edge)}`,
+      `${SVG} :where(.dot.off){fill:var(--hl-lo)}`,
+      `${SVG} :where(.ghost path){fill:none;stroke:var(--hl-mid)}`
+    ].join("");
+  }
+  var done = /* @__PURE__ */ new WeakSet();
+  function inject(root) {
+    if (done.has(root)) return;
+    done.add(root);
+    const doc = root.nodeType === 9 ? root : root.ownerDocument;
+    const win = doc.defaultView;
+    const text = css(!!win?.CSS?.supports?.("color", "light-dark(#000,#fff)"));
+    if (win && "adoptedStyleSheets" in root) {
+      try {
+        const sheet = new win.CSSStyleSheet();
+        sheet.replaceSync(text);
+        root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
+        return;
+      } catch {
+      }
+    }
+    const style = doc.createElement("style");
+    style.setAttribute("data-hairline-style", "");
+    style.textContent = text;
+    (root.nodeType === 9 ? doc.head ?? doc.documentElement : root).appendChild(style);
+  }
+  return __toCommonJS(kernel_exports);
+})();
+/* /hairline kernel */
+</script>
+<script id="hl-bench">
+/*
+ * The bench: the page a figure is shown on. It makes the host and the svg the
+ * way the package's mount does, hands them to the figure, and owns everything
+ * around it: the read-out, the slider, the theme, the line under the stage.
+ */
+(() => {
+  const RULES = ["hit", "order", "reach", "accent", "rest", "honesty", "cost", "clock", "radius", "quiet"];
+  const $ = (id) => document.getElementById(id);
+  const root = document.documentElement, params = new URLSearchParams(location.search);
+
+  /* the theme: the system's until the switch is pressed, then the switch's */
+  const dark = () => (root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches);
+  const label = () => { $("theme").textContent = dark() ? "dark" : "light"; };
+  $("theme").addEventListener("click", () => { root.dataset.theme = dark() ? "light" : "dark"; label(); });
+  /* ?theme=light or ?theme=dark wins over the system's, as pressing the switch does */
+  if (["light", "dark"].includes(params.get("theme"))) root.dataset.theme = params.get("theme");
+  label();
+
+  /* ?intensity=0 sets the slider before the figure mounts, for a look at either end */
+  const i = (params.get("intensity") || "").trim();
+  if (i && Number.isFinite(Number(i))) $("intensity").value = String(Math.min(1, Math.max(0, Number(i))));
+
+  /* ?w=240 narrows the page, for a look at the size of a thumbnail */
+  const w = Number(params.get("w"));
+  if (w > 0) document.querySelector("main").style.maxWidth = w + "px";
+
+  /* a figure that fails says so under the stage, instead of leaving an empty plate */
+  addEventListener("error", (e) => {
+    $("error").hidden = false;
+    $("error").textContent = String((e.error && e.error.message) || e.message);
+  });
+
+  let mounted = false;
+  window.hairline = (figure) => {
+    if (mounted) throw new Error("hairline: one figure per page.");
+    mounted = true;
+    const stage = $("stage"), slider = $("intensity");
+
+    /* intensity to the figure's own number: two straight lines that meet at 0.5, as in the package */
+    const [lo, mid, hi] = figure.range;
+    const at = (i) => Math.round((i <= 0.5 ? lo + (i / 0.5) * (mid - lo) : mid + ((i - 0.5) / 0.5) * (hi - mid)) * 1000) / 1000;
+
+    HL.inject(document);
+    stage.setAttribute("data-hairline", figure.name);
+    stage.setAttribute("role", "img");
+    stage.setAttribute("aria-label", figure.means);
+    const svg = HL.mk("svg", { viewBox: "0 0 400 320", "aria-hidden": "true" }, stage);
+
+    let text = null;
+    const read = {
+      get textContent() { return text; },
+      set textContent(value) { text = value == null ? "" : String(value); $("read").textContent = text; },
+    };
+
+    document.title = "Hairline · " + figure.name;
+    $("name").textContent = figure.name;
+    $("means").textContent = figure.means;
+    $("rules").textContent = figure.rules.map((n) => String(n).padStart(2, "0") + " " + RULES[n - 1]).join(" · ");
+    const show = () => { $("value").textContent = String(at(Number(slider.value))); };
+    show();
+
+    const handle = figure.mount({ stage, svg, read }, at(Number(slider.value)));
+    if (text === null) read.textContent = "rest";
+    slider.addEventListener("input", () => { show(); handle.set(at(Number(slider.value))); });
+    window.hairline.figure = handle;
+
+    /* play: an unseen pointer walks the figure's tour (or HL.LAP) until a hand arrives; ?play=1 starts it on load */
+    const play = $("play");
+    window.hairline.playing = null;
+    play.addEventListener("click", () => {
+      const was = play.getAttribute("aria-pressed") === "true";
+      if (was) { window.hairline.playing.stop(); window.hairline.playing = null; }
+      else window.hairline.playing = HL.tour(stage, figure.tour || HL.LAP, (i) => { if (window.hairline.onStop) window.hairline.onStop(i); });
+      play.setAttribute("aria-pressed", String(!was));
+    });
+    if (params.get("play") === "1") play.click();
+
+    /* ?at=200,160 holds the pointer at a viewBox point, for a picture of the answer without a mouse */
+    const p = (params.get("at") || "").split(",").map(Number);
+    if (p.length === 2 && p.every(Number.isFinite)) {
+      const r = stage.getBoundingClientRect();
+      stage.dispatchEvent(new PointerEvent("pointermove", {
+        pointerType: "mouse", pointerId: 1, bubbles: true,
+        clientX: r.left + (p[0] / 400) * r.width, clientY: r.top + (p[1] / 320) * r.height,
+      }));
+    }
+  };
+})();
+</script>
+<script type="module" id="hl-figure">
+/**
+ * Wrap · ball and socket: the flat layout of the ball and socket pattern, taken line for
+ * line from its DXF, floating as a sheet one circumference wide. The pointer's
+ * place across the stage sets how far it curls, on a spring: at the right it
+ * closes into the tube it is cut on, its long edges meet, and the cut runs on
+ * across the seam as the flat file says. The seam is the one bright line. The
+ * slider is how far the pointer's reach curls it.
+ *
+ * The pattern: scrub. One spring, a hit test on fixed screen bands. The far
+ * wall (its inside to the eye) is painted first, plates then lines, and the
+ * near wall over it the same way: a curled sheet never hides itself within a
+ * wall, so a line is never cut at the joins between strips.
+ */
+const { Cam, clamp, fit, proj, spring, stepS, disposer, mk, pointer, register } = HL;
+
+const C = 7.979645, L = 10.0, Z0 = 0, N = 48, REST = 0.42, STEP = 0.18;
+const W = 160 / Math.max(L, C); // the longer side of the flat sheet is drawn 160 units, whatever its size in mm
+const LINES = [[2.45,2.18,2.42,2.24,2.38,2.29,2.33,2.34,2.27,2.38,2.21,2.41,2.15,2.43,2.09,2.44,2.02,2.44,1.95,2.43,1.89,2.41,1.83,2.38,1.77,2.34,1.73,2.3,1.68,2.25,1.65,2.19,1.63,2.13,1.61,2.06,1.61,1.99,1.61,1.93,1.63,1.86,1.65,1.8,1.68,1.74,1.73,1.69,1.77,1.65,1.83,1.61,1.89,1.58,1.95,1.56,2.02,1.55,2.09,1.55,2.15,1.56,2.21,1.58,2.27,1.61,2.33,1.65,2.38,1.7,2.42,1.75,2.45,1.81,2.46,1.82,2.48,1.83,2.5,1.83,2.52,1.83,2.53,1.81,2.54,1.79,2.54,1.77,2.43,1.22,2.41,0.65,2.42,0.0],[2.18,0.0,2.22,0.96,2.26,1.2,2.35,1.44,2.46,1.66,2.47,1.67,2.47,1.69,2.46,1.7,2.44,1.71,2.42,1.71,2.41,1.7,2.36,1.64,2.3,1.6,2.24,1.57,2.17,1.54,2.1,1.53,2.03,1.53,1.96,1.53,1.89,1.55,1.83,1.58,1.76,1.62,1.71,1.67,1.67,1.73,1.63,1.79,1.6,1.85,1.59,1.92,1.58,1.99,1.59,2.07,1.6,2.14,1.63,2.2,1.67,2.26,1.71,2.32,1.76,2.37,1.83,2.41,1.89,2.44,1.96,2.45,2.03,2.46,2.1,2.46,2.17,2.45,2.24,2.42,2.3,2.39,2.36,2.35,2.41,2.29,2.42,2.28,2.44,2.28,2.46,2.29,2.47,2.3,2.47,2.32,2.46,2.33,2.35,2.55,2.26,2.79,2.22,3.03,2.18,4.1,2.28,5.17,2.28,5.18,2.27,5.2,2.26,5.21,2.25,5.23,2.25,5.25,2.25,5.27,2.26,5.28,2.28,5.3,2.29,5.3,2.31,5.3,2.33,5.3,2.35,5.28,2.36,5.27,2.36,5.25,2.35,5.23,2.34,5.21,2.33,5.2,2.33,5.18,2.33,5.17,2.42,4.25,2.41,3.34,2.43,2.77,2.54,2.22,2.54,2.2,2.53,2.18,2.52,2.16,2.5,2.16,2.48,2.16,2.46,2.17,2.45,2.18,2.45,2.18],[2.42,7.98,2.42,7.72,2.33,6.8,2.33,6.79,2.33,6.77,2.34,6.76,2.35,6.74,2.36,6.72,2.36,6.7,2.35,6.69,2.33,6.67,2.31,6.67,2.29,6.67,2.28,6.67,2.26,6.69,2.25,6.7,2.25,6.72,2.25,6.74,2.26,6.76,2.27,6.77,2.28,6.79,2.28,6.8,2.18,7.87,2.18,7.98],[1.68,0.0,1.68,0.26,1.77,1.18,1.77,1.19,1.76,1.21,1.75,1.22,1.74,1.24,1.74,1.26,1.74,1.28,1.75,1.29,1.77,1.31,1.79,1.31,1.81,1.31,1.82,1.31,1.84,1.29,1.85,1.28,1.85,1.26,1.85,1.24,1.84,1.22,1.83,1.21,1.82,1.19,1.82,1.18,1.92,0.11,1.92,0.0],[1.65,5.8,1.68,5.74,1.72,5.69,1.77,5.64,1.82,5.6,1.88,5.57,1.95,5.55,2.01,5.54,2.08,5.54,2.15,5.55,2.21,5.57,2.27,5.6,2.32,5.64,2.37,5.68,2.42,5.73,2.45,5.79,2.47,5.85,2.49,5.92,2.49,5.98,2.49,6.05,2.47,6.12,2.45,6.18,2.42,6.24,2.37,6.29,2.32,6.33,2.27,6.37,2.21,6.4,2.15,6.42,2.08,6.43,2.01,6.43,1.95,6.42,1.88,6.4,1.82,6.37,1.77,6.33,1.72,6.28,1.68,6.23,1.65,6.17,1.64,6.16,1.62,6.15,1.6,6.15,1.58,6.15,1.57,6.17,1.56,6.19,1.56,6.21,1.67,6.76,1.69,7.33,1.68,7.98],[1.92,7.98,1.88,7.02,1.83,6.78,1.75,6.54,1.64,6.32,1.63,6.31,1.63,6.29,1.64,6.28,1.66,6.27,1.68,6.27,1.69,6.28,1.74,6.34,1.8,6.38,1.86,6.41,1.93,6.44,2.0,6.45,2.07,6.45,2.14,6.44,2.21,6.43,2.27,6.4,2.33,6.36,2.39,6.31,2.43,6.25,2.47,6.19,2.5,6.13,2.51,6.06,2.52,5.98,2.51,5.91,2.5,5.84,2.47,5.78,2.43,5.72,2.39,5.66,2.33,5.61,2.27,5.57,2.21,5.54,2.14,5.52,2.07,5.52,2.0,5.52,1.93,5.53,1.86,5.56,1.8,5.59,1.74,5.63,1.69,5.69,1.68,5.7,1.66,5.7,1.64,5.69,1.63,5.68,1.63,5.66,1.64,5.65,1.75,5.43,1.83,5.19,1.88,4.95,1.92,3.88,1.82,2.81,1.82,2.8,1.83,2.78,1.84,2.77,1.85,2.75,1.85,2.73,1.85,2.71,1.84,2.7,1.82,2.68,1.81,2.68,1.79,2.68,1.77,2.68,1.75,2.7,1.74,2.71,1.74,2.73,1.74,2.75,1.75,2.77,1.76,2.78,1.77,2.8,1.77,2.81,1.68,3.73,1.69,4.64,1.67,5.21,1.56,5.76,1.56,5.78,1.57,5.8,1.58,5.82,1.6,5.82,1.62,5.82,1.64,5.81,1.65,5.8,1.65,5.8],[3.72,2.18,3.69,2.24,3.65,2.29,3.6,2.34,3.54,2.38,3.48,2.41,3.42,2.43,3.36,2.44,3.29,2.44,3.22,2.43,3.16,2.41,3.1,2.38,3.04,2.34,3.0,2.3,2.95,2.25,2.92,2.19,2.9,2.13,2.88,2.06,2.88,1.99,2.88,1.93,2.9,1.86,2.92,1.8,2.95,1.74,3.0,1.69,3.04,1.65,3.1,1.61,3.16,1.58,3.22,1.56,3.29,1.55,3.36,1.55,3.42,1.56,3.48,1.58,3.54,1.61,3.6,1.65,3.65,1.7,3.69,1.75,3.72,1.81,3.73,1.82,3.75,1.83,3.77,1.83,3.79,1.83,3.8,1.81,3.81,1.79,3.81,1.77,3.7,1.22,3.68,0.65,3.69,0.0],[3.45,0.0,3.49,0.96,3.53,1.2,3.62,1.44,3.73,1.66,3.74,1.67,3.74,1.69,3.73,1.7,3.71,1.71,3.69,1.71,3.68,1.7,3.63,1.64,3.57,1.6,3.51,1.57,3.44,1.54,3.37,1.53,3.3,1.53,3.23,1.53,3.16,1.55,3.1,1.58,3.03,1.62,2.98,1.67,2.94,1.73,2.9,1.79,2.87,1.85,2.86,1.92,2.85,1.99,2.86,2.07,2.87,2.14,2.9,2.2,2.94,2.26,2.98,2.32,3.03,2.37,3.1,2.41,3.16,2.44,3.23,2.45,3.3,2.46,3.37,2.46,3.44,2.45,3.51,2.42,3.57,2.39,3.63,2.35,3.68,2.29,3.69,2.28,3.71,2.28,3.73,2.29,3.74,2.3,3.74,2.32,3.73,2.33,3.62,2.55,3.53,2.79,3.49,3.03,3.45,4.1,3.55,5.17,3.55,5.18,3.54,5.2,3.53,5.21,3.52,5.23,3.52,5.25,3.52,5.27,3.53,5.28,3.55,5.3,3.56,5.3,3.58,5.3,3.6,5.3,3.62,5.28,3.63,5.27,3.63,5.25,3.62,5.23,3.61,5.21,3.6,5.2,3.6,5.18,3.6,5.17,3.69,4.25,3.68,3.34,3.7,2.77,3.81,2.22,3.81,2.2,3.8,2.18,3.79,2.16,3.77,2.16,3.75,2.16,3.73,2.17,3.72,2.18,3.72,2.18],[3.69,7.98,3.69,7.72,3.6,6.8,3.6,6.79,3.6,6.77,3.61,6.76,3.62,6.74,3.63,6.72,3.63,6.7,3.62,6.69,3.6,6.67,3.58,6.67,3.56,6.67,3.55,6.67,3.53,6.69,3.52,6.7,3.52,6.72,3.52,6.74,3.53,6.76,3.54,6.77,3.55,6.79,3.55,6.8,3.45,7.87,3.45,7.98],[2.95,0.0,2.95,0.26,3.04,1.18,3.04,1.19,3.03,1.21,3.02,1.22,3.01,1.24,3.01,1.26,3.01,1.28,3.02,1.29,3.04,1.31,3.06,1.31,3.08,1.31,3.09,1.31,3.11,1.29,3.12,1.28,3.12,1.26,3.12,1.24,3.11,1.22,3.1,1.21,3.09,1.19,3.09,1.18,3.19,0.11,3.19,0.0],[2.92,5.8,2.95,5.74,2.99,5.69,3.04,5.64,3.09,5.6,3.15,5.57,3.22,5.55,3.28,5.54,3.35,5.54,3.42,5.55,3.48,5.57,3.54,5.6,3.59,5.64,3.64,5.68,3.69,5.73,3.72,5.79,3.74,5.85,3.76,5.92,3.76,5.98,3.76,6.05,3.74,6.12,3.72,6.18,3.69,6.24,3.64,6.29,3.59,6.33,3.54,6.37,3.48,6.4,3.42,6.42,3.35,6.43,3.28,6.43,3.22,6.42,3.15,6.4,3.09,6.37,3.04,6.33,2.99,6.28,2.95,6.23,2.92,6.17,2.91,6.16,2.89,6.15,2.87,6.15,2.85,6.15,2.84,6.17,2.83,6.19,2.83,6.21,2.94,6.76,2.96,7.33,2.95,7.98],[3.19,7.98,3.15,7.02,3.1,6.78,3.02,6.54,2.91,6.32,2.9,6.31,2.9,6.29,2.91,6.28,2.93,6.27,2.95,6.27,2.96,6.28,3.01,6.34,3.07,6.38,3.13,6.41,3.2,6.44,3.27,6.45,3.34,6.45,3.41,6.44,3.48,6.43,3.54,6.4,3.6,6.36,3.66,6.31,3.7,6.25,3.74,6.19,3.77,6.13,3.78,6.06,3.79,5.98,3.78,5.91,3.77,5.84,3.74,5.78,3.7,5.72,3.66,5.66,3.6,5.61,3.54,5.57,3.48,5.54,3.41,5.52,3.34,5.52,3.27,5.52,3.2,5.53,3.13,5.56,3.07,5.59,3.01,5.63,2.96,5.69,2.95,5.7,2.93,5.7,2.91,5.69,2.9,5.68,2.9,5.66,2.91,5.65,3.02,5.43,3.1,5.19,3.15,4.95,3.19,3.88,3.09,2.81,3.09,2.8,3.1,2.78,3.11,2.77,3.12,2.75,3.12,2.73,3.12,2.71,3.11,2.7,3.09,2.68,3.08,2.68,3.06,2.68,3.04,2.68,3.02,2.7,3.01,2.71,3.01,2.73,3.01,2.75,3.02,2.77,3.03,2.78,3.04,2.8,3.04,2.81,2.95,3.73,2.96,4.64,2.94,5.21,2.83,5.76,2.83,5.78,2.84,5.8,2.85,5.82,2.87,5.82,2.89,5.82,2.91,5.81,2.92,5.8,2.92,5.8],[4.99,2.18,4.96,2.24,4.92,2.29,4.87,2.34,4.81,2.38,4.75,2.41,4.69,2.43,4.63,2.44,4.56,2.44,4.49,2.43,4.43,2.41,4.37,2.38,4.31,2.34,4.27,2.3,4.22,2.25,4.19,2.19,4.17,2.13,4.15,2.06,4.15,1.99,4.15,1.93,4.17,1.86,4.19,1.8,4.22,1.74,4.27,1.69,4.31,1.65,4.37,1.61,4.43,1.58,4.49,1.56,4.56,1.55,4.63,1.55,4.69,1.56,4.75,1.58,4.81,1.61,4.87,1.65,4.92,1.7,4.96,1.75,4.99,1.81,5.0,1.82,5.02,1.83,5.04,1.83,5.06,1.83,5.07,1.81,5.08,1.79,5.08,1.77,4.97,1.22,4.95,0.65,4.96,0.0],[4.72,0.0,4.76,0.96,4.8,1.2,4.89,1.44,5.0,1.66,5.01,1.67,5.01,1.69,5.0,1.7,4.98,1.71,4.96,1.71,4.95,1.7,4.9,1.64,4.84,1.6,4.78,1.57,4.71,1.54,4.64,1.53,4.57,1.53,4.5,1.53,4.43,1.55,4.37,1.58,4.3,1.62,4.25,1.67,4.21,1.73,4.17,1.79,4.14,1.85,4.13,1.92,4.12,1.99,4.13,2.07,4.14,2.14,4.17,2.2,4.21,2.26,4.25,2.32,4.3,2.37,4.37,2.41,4.43,2.44,4.5,2.45,4.57,2.46,4.64,2.46,4.71,2.45,4.78,2.42,4.84,2.39,4.9,2.35,4.95,2.29,4.96,2.28,4.98,2.28,5.0,2.29,5.01,2.3,5.01,2.32,5.0,2.33,4.89,2.55,4.8,2.79,4.76,3.03,4.72,4.1,4.82,5.17,4.82,5.18,4.81,5.2,4.8,5.21,4.79,5.23,4.79,5.25,4.79,5.27,4.8,5.28,4.82,5.3,4.83,5.3,4.85,5.3,4.87,5.3,4.89,5.28,4.9,5.27,4.9,5.25,4.89,5.23,4.88,5.21,4.87,5.2,4.87,5.18,4.87,5.17,4.96,4.25,4.95,3.34,4.97,2.77,5.08,2.22,5.08,2.2,5.07,2.18,5.06,2.16,5.04,2.16,5.02,2.16,5.0,2.17,4.99,2.18,4.99,2.18],[4.96,7.98,4.96,7.72,4.87,6.8,4.87,6.79,4.87,6.77,4.88,6.76,4.89,6.74,4.9,6.72,4.9,6.7,4.89,6.69,4.87,6.67,4.85,6.67,4.83,6.67,4.82,6.67,4.8,6.69,4.79,6.7,4.79,6.72,4.79,6.74,4.8,6.76,4.81,6.77,4.82,6.79,4.82,6.8,4.72,7.87,4.72,7.98],[4.22,0.0,4.22,0.26,4.31,1.18,4.31,1.19,4.3,1.21,4.29,1.22,4.28,1.24,4.28,1.26,4.28,1.28,4.29,1.29,4.31,1.31,4.33,1.31,4.35,1.31,4.36,1.31,4.38,1.29,4.39,1.28,4.39,1.26,4.39,1.24,4.38,1.22,4.37,1.21,4.36,1.19,4.36,1.18,4.46,0.11,4.46,0.0],[4.19,5.8,4.22,5.74,4.26,5.69,4.31,5.64,4.36,5.6,4.42,5.57,4.49,5.55,4.55,5.54,4.62,5.54,4.69,5.55,4.75,5.57,4.81,5.6,4.86,5.64,4.91,5.68,4.96,5.73,4.99,5.79,5.01,5.85,5.03,5.92,5.03,5.98,5.03,6.05,5.01,6.12,4.99,6.18,4.96,6.24,4.91,6.29,4.86,6.33,4.81,6.37,4.75,6.4,4.69,6.42,4.62,6.43,4.55,6.43,4.49,6.42,4.42,6.4,4.36,6.37,4.31,6.33,4.26,6.28,4.22,6.23,4.19,6.17,4.18,6.16,4.16,6.15,4.14,6.15,4.12,6.15,4.11,6.17,4.1,6.19,4.1,6.21,4.21,6.76,4.23,7.33,4.22,7.98],[4.46,7.98,4.42,7.02,4.37,6.78,4.29,6.54,4.18,6.32,4.17,6.31,4.17,6.29,4.18,6.28,4.2,6.27,4.22,6.27,4.23,6.28,4.28,6.34,4.34,6.38,4.4,6.41,4.47,6.44,4.54,6.45,4.61,6.45,4.68,6.44,4.75,6.43,4.81,6.4,4.87,6.36,4.93,6.31,4.97,6.25,5.01,6.19,5.04,6.13,5.05,6.06,5.06,5.98,5.05,5.91,5.04,5.84,5.01,5.78,4.97,5.72,4.93,5.66,4.87,5.61,4.81,5.57,4.75,5.54,4.68,5.52,4.61,5.52,4.54,5.52,4.47,5.53,4.4,5.56,4.34,5.59,4.28,5.63,4.23,5.69,4.22,5.7,4.2,5.7,4.18,5.69,4.17,5.68,4.17,5.66,4.18,5.65,4.29,5.43,4.37,5.19,4.42,4.95,4.46,3.88,4.36,2.81,4.36,2.8,4.37,2.78,4.38,2.77,4.39,2.75,4.39,2.73,4.39,2.71,4.38,2.7,4.36,2.68,4.35,2.68,4.33,2.68,4.31,2.68,4.29,2.7,4.28,2.71,4.28,2.73,4.28,2.75,4.29,2.77,4.3,2.78,4.31,2.8,4.31,2.81,4.22,3.73,4.23,4.64,4.21,5.21,4.1,5.76,4.1,5.78,4.11,5.8,4.12,5.82,4.14,5.82,4.16,5.82,4.18,5.81,4.19,5.8,4.19,5.8],[6.26,2.18,6.23,2.24,6.19,2.29,6.14,2.34,6.08,2.38,6.02,2.41,5.96,2.43,5.9,2.44,5.83,2.44,5.76,2.43,5.7,2.41,5.64,2.38,5.58,2.34,5.54,2.3,5.49,2.25,5.46,2.19,5.44,2.13,5.42,2.06,5.42,1.99,5.42,1.93,5.44,1.86,5.46,1.8,5.49,1.74,5.54,1.69,5.58,1.65,5.64,1.61,5.7,1.58,5.76,1.56,5.83,1.55,5.9,1.55,5.96,1.56,6.02,1.58,6.08,1.61,6.14,1.65,6.19,1.7,6.23,1.75,6.26,1.81,6.27,1.82,6.29,1.83,6.31,1.83,6.33,1.83,6.34,1.81,6.35,1.79,6.35,1.77,6.24,1.22,6.22,0.65,6.23,0.0],[5.99,0.0,6.03,0.96,6.07,1.2,6.16,1.44,6.27,1.66,6.28,1.67,6.28,1.69,6.27,1.7,6.25,1.71,6.23,1.71,6.22,1.7,6.17,1.64,6.11,1.6,6.05,1.57,5.98,1.54,5.91,1.53,5.84,1.53,5.77,1.53,5.7,1.55,5.64,1.58,5.57,1.62,5.52,1.67,5.48,1.73,5.44,1.79,5.41,1.85,5.4,1.92,5.39,1.99,5.4,2.07,5.41,2.14,5.44,2.2,5.48,2.26,5.52,2.32,5.57,2.37,5.64,2.41,5.7,2.44,5.77,2.45,5.84,2.46,5.91,2.46,5.98,2.45,6.05,2.42,6.11,2.39,6.17,2.35,6.22,2.29,6.23,2.28,6.25,2.28,6.27,2.29,6.28,2.3,6.28,2.32,6.27,2.33,6.16,2.55,6.07,2.79,6.03,3.03,5.99,4.1,6.09,5.17,6.09,5.18,6.08,5.2,6.07,5.21,6.06,5.23,6.06,5.25,6.06,5.27,6.07,5.28,6.09,5.3,6.1,5.3,6.12,5.3,6.14,5.3,6.16,5.28,6.17,5.27,6.17,5.25,6.16,5.23,6.15,5.21,6.14,5.2,6.14,5.18,6.14,5.17,6.23,4.25,6.22,3.34,6.24,2.77,6.35,2.22,6.35,2.2,6.34,2.18,6.33,2.16,6.31,2.16,6.29,2.16,6.27,2.17,6.26,2.18,6.26,2.18],[6.23,7.98,6.23,7.72,6.14,6.8,6.14,6.79,6.14,6.77,6.15,6.76,6.16,6.74,6.17,6.72,6.17,6.7,6.16,6.69,6.14,6.67,6.12,6.67,6.1,6.67,6.09,6.67,6.07,6.69,6.06,6.7,6.06,6.72,6.06,6.74,6.07,6.76,6.08,6.77,6.09,6.79,6.09,6.8,5.99,7.87,5.99,7.98],[5.49,0.0,5.49,0.26,5.58,1.18,5.58,1.19,5.57,1.21,5.56,1.22,5.55,1.24,5.55,1.26,5.55,1.28,5.56,1.29,5.58,1.31,5.6,1.31,5.62,1.31,5.63,1.31,5.65,1.29,5.66,1.28,5.66,1.26,5.66,1.24,5.65,1.22,5.64,1.21,5.63,1.19,5.63,1.18,5.73,0.11,5.73,0.0],[5.46,5.8,5.49,5.74,5.53,5.69,5.58,5.64,5.63,5.6,5.69,5.57,5.76,5.55,5.82,5.54,5.89,5.54,5.96,5.55,6.02,5.57,6.08,5.6,6.13,5.64,6.18,5.68,6.23,5.73,6.26,5.79,6.28,5.85,6.3,5.92,6.3,5.98,6.3,6.05,6.28,6.12,6.26,6.18,6.23,6.24,6.18,6.29,6.13,6.33,6.08,6.37,6.02,6.4,5.96,6.42,5.89,6.43,5.82,6.43,5.76,6.42,5.69,6.4,5.63,6.37,5.58,6.33,5.53,6.28,5.49,6.23,5.46,6.17,5.45,6.16,5.43,6.15,5.41,6.15,5.39,6.15,5.38,6.17,5.37,6.19,5.37,6.21,5.48,6.76,5.5,7.33,5.49,7.98],[5.73,7.98,5.69,7.02,5.64,6.78,5.56,6.54,5.45,6.32,5.44,6.31,5.44,6.29,5.45,6.28,5.47,6.27,5.49,6.27,5.5,6.28,5.55,6.34,5.61,6.38,5.67,6.41,5.74,6.44,5.81,6.45,5.88,6.45,5.95,6.44,6.02,6.43,6.08,6.4,6.14,6.36,6.2,6.31,6.24,6.25,6.28,6.19,6.31,6.13,6.32,6.06,6.33,5.98,6.32,5.91,6.31,5.84,6.28,5.78,6.24,5.72,6.2,5.66,6.14,5.61,6.08,5.57,6.02,5.54,5.95,5.52,5.88,5.52,5.81,5.52,5.74,5.53,5.67,5.56,5.61,5.59,5.55,5.63,5.5,5.69,5.49,5.7,5.47,5.7,5.45,5.69,5.44,5.68,5.44,5.66,5.45,5.65,5.56,5.43,5.64,5.19,5.69,4.95,5.73,3.88,5.63,2.81,5.63,2.8,5.64,2.78,5.65,2.77,5.66,2.75,5.66,2.73,5.66,2.71,5.65,2.7,5.63,2.68,5.62,2.68,5.6,2.68,5.58,2.68,5.56,2.7,5.55,2.71,5.55,2.73,5.55,2.75,5.56,2.77,5.57,2.78,5.58,2.8,5.58,2.81,5.49,3.73,5.5,4.64,5.48,5.21,5.37,5.76,5.37,5.78,5.38,5.8,5.39,5.82,5.41,5.82,5.43,5.82,5.45,5.81,5.46,5.8,5.46,5.8],[7.53,2.18,7.5,2.24,7.46,2.29,7.41,2.34,7.35,2.38,7.29,2.41,7.23,2.43,7.17,2.44,7.1,2.44,7.03,2.43,6.97,2.41,6.91,2.38,6.85,2.34,6.81,2.3,6.76,2.25,6.73,2.19,6.71,2.13,6.69,2.06,6.69,1.99,6.69,1.93,6.71,1.86,6.73,1.8,6.76,1.74,6.81,1.69,6.85,1.65,6.91,1.61,6.97,1.58,7.03,1.56,7.1,1.55,7.17,1.55,7.23,1.56,7.29,1.58,7.35,1.61,7.41,1.65,7.46,1.7,7.5,1.75,7.53,1.81,7.54,1.82,7.56,1.83,7.58,1.83,7.6,1.83,7.61,1.81,7.62,1.79,7.62,1.77,7.51,1.22,7.49,0.65,7.5,0.0],[7.26,0.0,7.3,0.96,7.34,1.2,7.43,1.44,7.54,1.66,7.55,1.67,7.55,1.69,7.54,1.7,7.52,1.71,7.5,1.71,7.49,1.7,7.44,1.64,7.38,1.6,7.32,1.57,7.25,1.54,7.18,1.53,7.11,1.53,7.04,1.53,6.97,1.55,6.91,1.58,6.84,1.62,6.79,1.67,6.75,1.73,6.71,1.79,6.68,1.85,6.67,1.92,6.66,1.99,6.67,2.07,6.68,2.14,6.71,2.2,6.75,2.26,6.79,2.32,6.84,2.37,6.91,2.41,6.97,2.44,7.04,2.45,7.11,2.46,7.18,2.46,7.25,2.45,7.32,2.42,7.38,2.39,7.44,2.35,7.49,2.29,7.5,2.28,7.52,2.28,7.54,2.29,7.55,2.3,7.55,2.32,7.54,2.33,7.43,2.55,7.34,2.79,7.3,3.03,7.26,4.1,7.36,5.17,7.36,5.18,7.35,5.2,7.34,5.21,7.33,5.23,7.33,5.25,7.33,5.27,7.34,5.28,7.36,5.3,7.37,5.3,7.39,5.3,7.41,5.3,7.43,5.28,7.44,5.27,7.44,5.25,7.43,5.23,7.42,5.21,7.41,5.2,7.41,5.18,7.41,5.17,7.5,4.25,7.49,3.34,7.51,2.77,7.62,2.22,7.62,2.2,7.61,2.18,7.6,2.16,7.58,2.16,7.56,2.16,7.54,2.17,7.53,2.18,7.53,2.18],[7.5,7.98,7.5,7.72,7.41,6.8,7.41,6.79,7.41,6.77,7.42,6.76,7.43,6.74,7.44,6.72,7.44,6.7,7.43,6.69,7.41,6.67,7.39,6.67,7.37,6.67,7.36,6.67,7.34,6.69,7.33,6.7,7.33,6.72,7.33,6.74,7.34,6.76,7.35,6.77,7.36,6.79,7.36,6.8,7.26,7.87,7.26,7.98],[6.76,0.0,6.76,0.26,6.85,1.18,6.85,1.19,6.84,1.21,6.83,1.22,6.82,1.24,6.82,1.26,6.82,1.28,6.83,1.29,6.85,1.31,6.87,1.31,6.89,1.31,6.9,1.31,6.92,1.29,6.93,1.28,6.93,1.26,6.93,1.24,6.92,1.22,6.91,1.21,6.9,1.19,6.9,1.18,7.0,0.11,7.0,0.0],[6.73,5.8,6.76,5.74,6.8,5.69,6.85,5.64,6.9,5.6,6.96,5.57,7.03,5.55,7.09,5.54,7.16,5.54,7.23,5.55,7.29,5.57,7.35,5.6,7.4,5.64,7.45,5.68,7.5,5.73,7.53,5.79,7.55,5.85,7.57,5.92,7.57,5.98,7.57,6.05,7.55,6.12,7.53,6.18,7.5,6.24,7.45,6.29,7.4,6.33,7.35,6.37,7.29,6.4,7.23,6.42,7.16,6.43,7.09,6.43,7.03,6.42,6.96,6.4,6.9,6.37,6.85,6.33,6.8,6.28,6.76,6.23,6.73,6.17,6.72,6.16,6.7,6.15,6.68,6.15,6.66,6.15,6.65,6.17,6.64,6.19,6.64,6.21,6.75,6.76,6.77,7.33,6.76,7.98],[7.0,7.98,6.96,7.02,6.91,6.78,6.83,6.54,6.72,6.32,6.71,6.31,6.71,6.29,6.72,6.28,6.74,6.27,6.76,6.27,6.77,6.28,6.82,6.34,6.88,6.38,6.94,6.41,7.01,6.44,7.08,6.45,7.15,6.45,7.22,6.44,7.29,6.43,7.35,6.4,7.41,6.36,7.47,6.31,7.51,6.25,7.55,6.19,7.58,6.13,7.59,6.06,7.6,5.98,7.59,5.91,7.58,5.84,7.55,5.78,7.51,5.72,7.47,5.66,7.41,5.61,7.35,5.57,7.29,5.54,7.22,5.52,7.15,5.52,7.08,5.52,7.01,5.53,6.94,5.56,6.88,5.59,6.82,5.63,6.77,5.69,6.76,5.7,6.74,5.7,6.72,5.69,6.71,5.68,6.71,5.66,6.72,5.65,6.83,5.43,6.91,5.19,6.96,4.95,7.0,3.88,6.9,2.81,6.9,2.8,6.91,2.78,6.92,2.77,6.93,2.75,6.93,2.73,6.93,2.71,6.92,2.7,6.9,2.68,6.89,2.68,6.87,2.68,6.85,2.68,6.83,2.7,6.82,2.71,6.82,2.73,6.82,2.75,6.83,2.77,6.84,2.78,6.85,2.8,6.85,2.81,6.76,3.73,6.77,4.64,6.75,5.21,6.64,5.76,6.64,5.78,6.65,5.8,6.66,5.82,6.68,5.82,6.7,5.82,6.72,5.81,6.73,5.8,6.73,5.8]];     // the DXF's cut outlines: x along the tube, y round it, in mm
+const HOLES = [[0,-3.08,-3.878,-3.084,-3.99,-3.321,-3.99,-3.323,-3.824,-3.085,-3.824],[0,-1.81,-3.878,-1.814,-3.99,-2.051,-3.99,-2.053,-3.824,-1.815,-3.824],[0,-1.31,-3.99,-1.547,-3.99,-1.541,-3.824,-1.312,-3.824],[0,-2.58,-3.99,-2.817,-3.99,-2.811,-3.824,-2.582,-3.824],[0,-0.54,-3.878,-0.544,-3.99,-0.781,-3.99,-0.783,-3.824,-0.545,-3.824],[0,-0.04,-3.99,-0.277,-3.99,-0.271,-3.824,-0.042,-3.824],[0,0.73,-3.878,0.726,-3.99,0.489,-3.99,0.487,-3.824,0.725,-3.824],[0,2.0,-3.878,1.996,-3.99,1.759,-3.99,1.757,-3.824,1.995,-3.824],[0,2.5,-3.99,2.263,-3.99,2.269,-3.824,2.498,-3.824],[0,1.23,-3.99,0.993,-3.99,0.999,-3.824,1.228,-3.824],[1,-3.317,-3.657,-3.1,-3.657,-3.085,-3.824,-3.323,-3.824,-3.324,-3.726],[1,-2.047,-3.657,-1.83,-3.657,-1.815,-3.824,-2.053,-3.824,-2.054,-3.726],[1,-1.312,-3.824,-1.541,-3.824,-1.534,-3.657,-1.313,-3.657],[1,-2.582,-3.824,-2.811,-3.824,-2.804,-3.657,-2.583,-3.657],[1,-0.777,-3.657,-0.56,-3.657,-0.545,-3.824,-0.783,-3.824,-0.784,-3.726],[1,-0.042,-3.824,-0.271,-3.824,-0.264,-3.657,-0.043,-3.657],[1,0.493,-3.657,0.71,-3.657,0.725,-3.824,0.487,-3.824,0.486,-3.726],[1,1.763,-3.657,1.98,-3.657,1.995,-3.824,1.757,-3.824,1.756,-3.726],[1,2.498,-3.824,2.269,-3.824,2.276,-3.657,2.497,-3.657],[1,1.228,-3.824,0.999,-3.824,1.006,-3.657,1.227,-3.657],[2,-3.3,-3.491,-3.116,-3.491,-3.1,-3.657,-3.317,-3.657],[2,-2.03,-3.491,-1.846,-3.491,-1.83,-3.657,-2.047,-3.657],[2,-1.313,-3.657,-1.534,-3.657,-1.528,-3.491,-1.315,-3.491],[2,-2.583,-3.657,-2.804,-3.657,-2.798,-3.491,-2.585,-3.491],[2,-0.76,-3.491,-0.576,-3.491,-0.56,-3.657,-0.777,-3.657],[2,-0.043,-3.657,-0.264,-3.657,-0.258,-3.491,-0.045,-3.491],[2,0.51,-3.491,0.694,-3.491,0.71,-3.657,0.493,-3.657],[2,1.78,-3.491,1.964,-3.491,1.98,-3.657,1.763,-3.657],[2,2.497,-3.657,2.276,-3.657,2.282,-3.491,2.495,-3.491],[2,1.227,-3.657,1.006,-3.657,1.012,-3.491,1.225,-3.491],[3,-3.283,-3.325,-3.131,-3.325,-3.116,-3.491,-3.3,-3.491],[3,-2.013,-3.325,-1.861,-3.325,-1.846,-3.491,-2.03,-3.491],[3,-1.317,-3.337,-1.315,-3.491,-1.528,-3.491,-1.522,-3.325,-1.317,-3.325],[3,-2.587,-3.337,-2.585,-3.491,-2.798,-3.491,-2.792,-3.325,-2.587,-3.325],[3,-0.743,-3.325,-0.591,-3.325,-0.576,-3.491,-0.76,-3.491],[3,-0.047,-3.337,-0.045,-3.491,-0.258,-3.491,-0.252,-3.325,-0.047,-3.325],[3,0.527,-3.325,0.679,-3.325,0.694,-3.491,0.51,-3.491],[3,1.797,-3.325,1.949,-3.325,1.964,-3.491,1.78,-3.491],[3,2.493,-3.337,2.495,-3.491,2.282,-3.491,2.288,-3.325,2.493,-3.325],[3,1.223,-3.337,1.225,-3.491,1.012,-3.491,1.018,-3.325,1.223,-3.325],[4,-3.266,-3.159,-3.146,-3.159,-3.131,-3.325,-3.283,-3.325],[4,-1.996,-3.159,-1.876,-3.159,-1.861,-3.325,-2.013,-3.325],[4,-1.317,-3.325,-1.522,-3.325,-1.515,-3.159,-1.313,-3.159],[4,-2.587,-3.325,-2.792,-3.325,-2.785,-3.159,-2.583,-3.159],[4,-0.726,-3.159,-0.606,-3.159,-0.591,-3.325,-0.743,-3.325],[4,-0.047,-3.325,-0.252,-3.325,-0.245,-3.159,-0.043,-3.159],[4,0.544,-3.159,0.664,-3.159,0.679,-3.325,0.527,-3.325],[4,1.814,-3.159,1.934,-3.159,1.949,-3.325,1.797,-3.325],[4,2.493,-3.325,2.288,-3.325,2.295,-3.159,2.497,-3.159],[4,1.223,-3.325,1.018,-3.325,1.025,-3.159,1.227,-3.159],[5,-3.249,-2.992,-3.162,-2.992,-3.146,-3.159,-3.266,-3.159],[5,-1.979,-2.992,-1.892,-2.992,-1.876,-3.159,-1.996,-3.159],[5,-1.313,-3.159,-1.515,-3.159,-1.511,-3.034,-1.503,-2.992,-1.309,-2.992],[5,-2.583,-3.159,-2.785,-3.159,-2.781,-3.034,-2.773,-2.992,-2.579,-2.992],[5,-0.709,-2.992,-0.622,-2.992,-0.606,-3.159,-0.726,-3.159],[5,-0.043,-3.159,-0.245,-3.159,-0.241,-3.034,-0.233,-2.992,-0.039,-2.992],[5,0.561,-2.992,0.648,-2.992,0.664,-3.159,0.544,-3.159],[5,1.831,-2.992,1.918,-2.992,1.934,-3.159,1.814,-3.159],[5,2.497,-3.159,2.295,-3.159,2.299,-3.034,2.307,-2.992,2.501,-2.992],[5,1.227,-3.159,1.025,-3.159,1.029,-3.034,1.037,-2.992,1.231,-2.992],[6,-3.232,-2.826,-3.177,-2.826,-3.162,-2.992,-3.249,-2.992],[6,-1.962,-2.826,-1.907,-2.826,-1.892,-2.992,-1.979,-2.992],[6,-1.309,-2.992,-1.503,-2.992,-1.473,-2.826,-1.306,-2.826],[6,-2.579,-2.992,-2.773,-2.992,-2.743,-2.826,-2.576,-2.826],[6,-0.692,-2.826,-0.637,-2.826,-0.622,-2.992,-0.709,-2.992],[6,-0.039,-2.992,-0.233,-2.992,-0.203,-2.826,-0.036,-2.826],[6,0.578,-2.826,0.633,-2.826,0.648,-2.992,0.561,-2.992],[6,1.848,-2.826,1.903,-2.826,1.918,-2.992,1.831,-2.992],[6,2.501,-2.992,2.307,-2.992,2.337,-2.826,2.504,-2.826],[6,1.231,-2.992,1.037,-2.992,1.067,-2.826,1.234,-2.826],[7,-3.231,-2.814,-3.231,-2.798,-3.236,-2.782,-3.245,-2.768,-3.256,-2.751,-3.26,-2.732,-3.257,-2.713,-3.248,-2.696,-3.233,-2.683,-3.214,-2.676,-3.195,-2.676,-3.176,-2.683,-3.161,-2.696,-3.152,-2.713,-3.149,-2.732,-3.153,-2.751,-3.164,-2.768,-3.173,-2.782,-3.178,-2.798,-3.178,-2.814,-3.177,-2.826,-3.232,-2.826],[7,-1.961,-2.814,-1.961,-2.798,-1.966,-2.782,-1.975,-2.768,-1.986,-2.751,-1.99,-2.732,-1.987,-2.713,-1.978,-2.696,-1.963,-2.683,-1.944,-2.676,-1.925,-2.676,-1.906,-2.683,-1.891,-2.696,-1.882,-2.713,-1.879,-2.732,-1.883,-2.751,-1.894,-2.768,-1.903,-2.782,-1.908,-2.798,-1.908,-2.814,-1.907,-2.826,-1.962,-2.826],[7,-1.304,-2.771,-1.306,-2.826,-1.473,-2.826,-1.466,-2.788,-1.421,-2.66,-1.282,-2.66],[7,-2.574,-2.771,-2.576,-2.826,-2.743,-2.826,-2.736,-2.788,-2.691,-2.66,-2.552,-2.66],[7,-0.691,-2.814,-0.691,-2.798,-0.696,-2.782,-0.705,-2.768,-0.716,-2.751,-0.72,-2.732,-0.717,-2.713,-0.708,-2.696,-0.693,-2.683,-0.674,-2.676,-0.655,-2.676,-0.636,-2.683,-0.621,-2.696,-0.612,-2.713,-0.609,-2.732,-0.613,-2.751,-0.624,-2.768,-0.633,-2.782,-0.638,-2.798,-0.638,-2.814,-0.637,-2.826,-0.692,-2.826],[7,-0.034,-2.771,-0.036,-2.826,-0.203,-2.826,-0.196,-2.788,-0.151,-2.66,-0.012,-2.66],[7,0.579,-2.814,0.579,-2.798,0.574,-2.782,0.565,-2.768,0.554,-2.751,0.55,-2.732,0.553,-2.713,0.562,-2.696,0.577,-2.683,0.596,-2.676,0.615,-2.676,0.634,-2.683,0.649,-2.696,0.658,-2.713,0.661,-2.732,0.657,-2.751,0.646,-2.768,0.637,-2.782,0.632,-2.798,0.632,-2.814,0.633,-2.826,0.578,-2.826],[7,1.849,-2.814,1.849,-2.798,1.844,-2.782,1.835,-2.768,1.824,-2.751,1.82,-2.732,1.823,-2.713,1.832,-2.696,1.847,-2.683,1.866,-2.676,1.885,-2.676,1.904,-2.683,1.919,-2.696,1.928,-2.713,1.931,-2.732,1.927,-2.751,1.916,-2.768,1.907,-2.782,1.902,-2.798,1.902,-2.814,1.903,-2.826,1.848,-2.826],[7,2.506,-2.771,2.504,-2.826,2.337,-2.826,2.344,-2.788,2.389,-2.66,2.528,-2.66],[7,1.236,-2.771,1.234,-2.826,1.067,-2.826,1.074,-2.788,1.119,-2.66,1.258,-2.66],[8,-1.282,-2.66,-1.421,-2.66,-1.384,-2.553,-1.352,-2.494,-1.249,-2.494],[8,-2.552,-2.66,-2.691,-2.66,-2.654,-2.553,-2.622,-2.494,-2.519,-2.494],[8,-0.012,-2.66,-0.151,-2.66,-0.114,-2.553,-0.082,-2.494,0.021,-2.494],[8,2.528,-2.66,2.389,-2.66,2.426,-2.553,2.458,-2.494,2.561,-2.494],[8,1.258,-2.66,1.119,-2.66,1.156,-2.553,1.188,-2.494,1.291,-2.494],[9,-1.956,-2.343,-1.901,-2.38,-1.84,-2.408,-1.777,-2.428,-1.711,-2.437,-1.644,-2.437,-1.579,-2.426,-1.515,-2.406,-1.456,-2.377,-1.401,-2.339,-1.389,-2.327,-1.352,-2.327,-1.37,-2.346,-1.427,-2.389,-1.49,-2.423,-1.557,-2.447,-1.628,-2.461,-1.699,-2.463,-1.77,-2.455,-1.84,-2.436,-1.905,-2.406,-1.965,-2.367,-2.01,-2.327,-1.972,-2.327],[9,-1.249,-2.494,-1.352,-2.494,-1.266,-2.333,-1.264,-2.327,-1.215,-2.327],[9,-3.226,-2.343,-3.171,-2.38,-3.11,-2.408,-3.047,-2.428,-2.981,-2.437,-2.914,-2.437,-2.849,-2.426,-2.785,-2.406,-2.726,-2.377,-2.671,-2.339,-2.659,-2.327,-2.622,-2.327,-2.64,-2.346,-2.697,-2.389,-2.76,-2.423,-2.827,-2.447,-2.898,-2.461,-2.969,-2.463,-3.04,-2.455,-3.11,-2.436,-3.175,-2.406,-3.235,-2.367,-3.28,-2.327,-3.242,-2.327],[9,-2.519,-2.494,-2.622,-2.494,-2.536,-2.333,-2.534,-2.327,-2.485,-2.327],[9,-0.686,-2.343,-0.631,-2.38,-0.57,-2.408,-0.507,-2.428,-0.441,-2.437,-0.374,-2.437,-0.309,-2.426,-0.245,-2.406,-0.186,-2.377,-0.131,-2.339,-0.119,-2.327,-0.082,-2.327,-0.1,-2.346,-0.157,-2.389,-0.22,-2.423,-0.287,-2.447,-0.358,-2.461,-0.429,-2.463,-0.5,-2.455,-0.57,-2.436,-0.635,-2.406,-0.695,-2.367,-0.74,-2.327,-0.702,-2.327],[9,0.021,-2.494,-0.082,-2.494,0.004,-2.333,0.006,-2.327,0.055,-2.327],[9,1.854,-2.343,1.909,-2.38,1.97,-2.408,2.033,-2.428,2.099,-2.437,2.166,-2.437,2.231,-2.426,2.295,-2.406,2.354,-2.377,2.409,-2.339,2.421,-2.327,2.458,-2.327,2.44,-2.346,2.383,-2.389,2.32,-2.423,2.253,-2.447,2.182,-2.461,2.111,-2.463,2.04,-2.455,1.97,-2.436,1.905,-2.406,1.845,-2.367,1.8,-2.327,1.838,-2.327],[9,2.561,-2.494,2.458,-2.494,2.544,-2.333,2.546,-2.327,2.595,-2.327],[9,0.584,-2.343,0.639,-2.38,0.7,-2.408,0.763,-2.428,0.829,-2.437,0.896,-2.437,0.961,-2.426,1.025,-2.406,1.084,-2.377,1.139,-2.339,1.151,-2.327,1.188,-2.327,1.17,-2.346,1.113,-2.389,1.05,-2.423,0.983,-2.447,0.912,-2.461,0.841,-2.463,0.77,-2.455,0.7,-2.436,0.635,-2.406,0.575,-2.367,0.53,-2.327,0.568,-2.327],[9,1.291,-2.494,1.188,-2.494,1.274,-2.333,1.276,-2.327,1.325,-2.327],[10,-2.08,-2.188,-2.046,-2.246,-2.005,-2.297,-1.972,-2.327,-2.01,-2.327,-2.019,-2.32,-2.064,-2.264,-2.101,-2.203,-2.117,-2.161,-2.09,-2.161],[10,-1.353,-2.293,-1.312,-2.241,-1.279,-2.183,-1.267,-2.167,-1.256,-2.161,-1.219,-2.161,-1.212,-2.164,-1.198,-2.178,-1.192,-2.196,-1.193,-2.215,-1.215,-2.327,-1.264,-2.327,-1.261,-2.317,-1.264,-2.301,-1.275,-2.288,-1.29,-2.282,-1.306,-2.284,-1.32,-2.294,-1.352,-2.327,-1.389,-2.327],[10,-3.35,-2.188,-3.316,-2.246,-3.275,-2.297,-3.242,-2.327,-3.28,-2.327,-3.289,-2.32,-3.334,-2.264,-3.371,-2.203,-3.387,-2.161,-3.36,-2.161],[10,-2.623,-2.293,-2.582,-2.241,-2.549,-2.183,-2.537,-2.167,-2.526,-2.161,-2.489,-2.161,-2.482,-2.164,-2.468,-2.178,-2.462,-2.196,-2.463,-2.215,-2.485,-2.327,-2.534,-2.327,-2.531,-2.317,-2.534,-2.301,-2.545,-2.288,-2.56,-2.282,-2.576,-2.284,-2.59,-2.294,-2.622,-2.327,-2.659,-2.327],[10,-0.81,-2.188,-0.776,-2.246,-0.735,-2.297,-0.702,-2.327,-0.74,-2.327,-0.749,-2.32,-0.794,-2.264,-0.831,-2.203,-0.847,-2.161,-0.82,-2.161],[10,-0.083,-2.293,-0.042,-2.241,-0.009,-2.183,0.003,-2.167,0.014,-2.161,0.051,-2.161,0.058,-2.164,0.072,-2.178,0.078,-2.196,0.077,-2.215,0.055,-2.327,0.006,-2.327,0.009,-2.317,0.006,-2.301,-0.005,-2.288,-0.02,-2.282,-0.036,-2.284,-0.05,-2.294,-0.082,-2.327,-0.119,-2.327],[10,1.73,-2.188,1.764,-2.246,1.805,-2.297,1.838,-2.327,1.8,-2.327,1.791,-2.32,1.746,-2.264,1.709,-2.203,1.693,-2.161,1.72,-2.161],[10,2.457,-2.293,2.498,-2.241,2.531,-2.183,2.543,-2.167,2.554,-2.161,2.591,-2.161,2.598,-2.164,2.612,-2.178,2.618,-2.196,2.617,-2.215,2.595,-2.327,2.546,-2.327,2.549,-2.317,2.546,-2.301,2.535,-2.288,2.52,-2.282,2.504,-2.284,2.49,-2.294,2.458,-2.327,2.421,-2.327],[10,0.46,-2.188,0.494,-2.246,0.535,-2.297,0.568,-2.327,0.53,-2.327,0.521,-2.32,0.476,-2.264,0.439,-2.203,0.423,-2.161,0.45,-2.161],[10,1.187,-2.293,1.228,-2.241,1.261,-2.183,1.273,-2.167,1.284,-2.161,1.321,-2.161,1.328,-2.164,1.342,-2.178,1.348,-2.196,1.347,-2.215,1.325,-2.327,1.276,-2.327,1.279,-2.317,1.276,-2.301,1.265,-2.288,1.25,-2.282,1.234,-2.284,1.22,-2.294,1.188,-2.327,1.151,-2.327],[11,-2.124,-1.995,-2.119,-2.061,-2.104,-2.126,-2.09,-2.161,-2.117,-2.161,-2.127,-2.136,-2.144,-2.066,-2.149,-1.995,-2.149,-1.995,-2.124,-1.995],[11,-1.25,-2.158,-1.23,-2.157,-1.219,-2.161,-1.256,-2.161],[11,-3.394,-1.995,-3.389,-2.061,-3.374,-2.126,-3.36,-2.161,-3.387,-2.161,-3.397,-2.136,-3.414,-2.066,-3.419,-1.995,-3.419,-1.995,-3.394,-1.995],[11,-2.52,-2.158,-2.5,-2.157,-2.489,-2.161,-2.526,-2.161],[11,-0.854,-1.995,-0.849,-2.061,-0.834,-2.126,-0.82,-2.161,-0.847,-2.161,-0.857,-2.136,-0.874,-2.066,-0.879,-1.995,-0.879,-1.995,-0.854,-1.995],[11,0.02,-2.158,0.04,-2.157,0.051,-2.161,0.014,-2.161],[11,1.686,-1.995,1.691,-2.061,1.706,-2.126,1.72,-2.161,1.693,-2.161,1.683,-2.136,1.666,-2.066,1.661,-1.995,1.661,-1.995,1.686,-1.995],[11,2.56,-2.158,2.58,-2.157,2.591,-2.161,2.554,-2.161],[11,0.416,-1.995,0.421,-2.061,0.436,-2.126,0.45,-2.161,0.423,-2.161,0.413,-2.136,0.396,-2.066,0.391,-1.995,0.391,-1.995,0.416,-1.995],[11,1.29,-2.158,1.31,-2.157,1.321,-2.161,1.284,-2.161],[12,-2.104,-1.864,-2.119,-1.929,-2.124,-1.995,-2.149,-1.995,-2.144,-1.923,-2.127,-1.854,-2.117,-1.829,-2.09,-1.829],[12,-1.23,-1.833,-1.25,-1.832,-1.256,-1.829,-1.219,-1.829],[12,-3.374,-1.864,-3.389,-1.929,-3.394,-1.995,-3.419,-1.995,-3.414,-1.923,-3.397,-1.854,-3.387,-1.829,-3.36,-1.829],[12,-2.5,-1.833,-2.52,-1.832,-2.526,-1.829,-2.489,-1.829],[12,-0.834,-1.864,-0.849,-1.929,-0.854,-1.995,-0.879,-1.995,-0.874,-1.923,-0.857,-1.854,-0.847,-1.829,-0.82,-1.829],[12,0.04,-1.833,0.02,-1.832,0.014,-1.829,0.051,-1.829],[12,1.706,-1.864,1.691,-1.929,1.686,-1.995,1.661,-1.995,1.666,-1.923,1.683,-1.854,1.693,-1.829,1.72,-1.829],[12,2.58,-1.833,2.56,-1.832,2.554,-1.829,2.591,-1.829],[12,0.436,-1.864,0.421,-1.929,0.416,-1.995,0.391,-1.995,0.396,-1.923,0.413,-1.854,0.423,-1.829,0.45,-1.829],[12,1.31,-1.833,1.29,-1.832,1.284,-1.829,1.321,-1.829],[13,-2.005,-1.692,-2.046,-1.744,-2.08,-1.802,-2.09,-1.829,-2.117,-1.829,-2.101,-1.787,-2.064,-1.725,-2.019,-1.67,-2.01,-1.662,-1.972,-1.662],[13,-1.32,-1.696,-1.306,-1.705,-1.29,-1.708,-1.275,-1.701,-1.264,-1.689,-1.261,-1.672,-1.264,-1.662,-1.215,-1.662,-1.193,-1.774,-1.192,-1.794,-1.198,-1.812,-1.212,-1.826,-1.219,-1.829,-1.256,-1.829,-1.267,-1.823,-1.279,-1.807,-1.279,-1.807,-1.312,-1.749,-1.353,-1.697,-1.389,-1.662,-1.352,-1.662],[13,-3.275,-1.692,-3.316,-1.744,-3.35,-1.802,-3.36,-1.829,-3.387,-1.829,-3.371,-1.787,-3.334,-1.725,-3.289,-1.67,-3.28,-1.662,-3.242,-1.662],[13,-2.59,-1.696,-2.576,-1.705,-2.56,-1.708,-2.545,-1.701,-2.534,-1.689,-2.531,-1.672,-2.534,-1.662,-2.485,-1.662,-2.463,-1.774,-2.462,-1.794,-2.468,-1.812,-2.482,-1.826,-2.489,-1.829,-2.526,-1.829,-2.537,-1.823,-2.549,-1.807,-2.549,-1.807,-2.582,-1.749,-2.623,-1.697,-2.659,-1.662,-2.622,-1.662],[13,-0.735,-1.692,-0.776,-1.744,-0.81,-1.802,-0.82,-1.829,-0.847,-1.829,-0.831,-1.787,-0.794,-1.725,-0.749,-1.67,-0.74,-1.662,-0.702,-1.662],[13,-0.05,-1.696,-0.036,-1.705,-0.02,-1.708,-0.005,-1.701,0.006,-1.689,0.009,-1.672,0.006,-1.662,0.055,-1.662,0.077,-1.774,0.078,-1.794,0.072,-1.812,0.058,-1.826,0.051,-1.829,0.014,-1.829,0.003,-1.823,-0.009,-1.807,-0.009,-1.807,-0.042,-1.749,-0.083,-1.697,-0.119,-1.662,-0.082,-1.662],[13,1.805,-1.692,1.764,-1.744,1.73,-1.802,1.72,-1.829,1.693,-1.829,1.709,-1.787,1.746,-1.725,1.791,-1.67,1.8,-1.662,1.838,-1.662],[13,2.49,-1.696,2.504,-1.705,2.52,-1.708,2.535,-1.701,2.546,-1.689,2.549,-1.672,2.546,-1.662,2.595,-1.662,2.617,-1.774,2.618,-1.794,2.612,-1.812,2.598,-1.826,2.591,-1.829,2.554,-1.829,2.543,-1.823,2.531,-1.807,2.531,-1.807,2.498,-1.749,2.457,-1.697,2.421,-1.662,2.458,-1.662],[13,0.535,-1.692,0.494,-1.744,0.46,-1.802,0.45,-1.829,0.423,-1.829,0.439,-1.787,0.476,-1.725,0.521,-1.67,0.53,-1.662,0.568,-1.662],[13,1.22,-1.696,1.234,-1.705,1.25,-1.708,1.265,-1.701,1.276,-1.689,1.279,-1.672,1.276,-1.662,1.325,-1.662,1.347,-1.774,1.348,-1.794,1.342,-1.812,1.328,-1.826,1.321,-1.829,1.284,-1.829,1.273,-1.823,1.261,-1.807,1.261,-1.807,1.228,-1.749,1.187,-1.697,1.151,-1.662,1.188,-1.662],[14,-1.901,-1.61,-1.956,-1.647,-1.972,-1.662,-2.01,-1.662,-1.965,-1.622,-1.905,-1.583,-1.84,-1.554,-1.77,-1.535,-1.699,-1.527,-1.628,-1.529,-1.557,-1.543,-1.49,-1.567,-1.427,-1.601,-1.37,-1.644,-1.352,-1.662,-1.389,-1.662,-1.401,-1.651,-1.456,-1.613,-1.515,-1.584,-1.579,-1.563,-1.644,-1.553,-1.711,-1.553,-1.777,-1.562,-1.84,-1.581],[14,-1.266,-1.657,-1.352,-1.496,-1.249,-1.496,-1.215,-1.662,-1.264,-1.662],[14,-3.171,-1.61,-3.226,-1.647,-3.242,-1.662,-3.28,-1.662,-3.235,-1.622,-3.175,-1.583,-3.11,-1.554,-3.04,-1.535,-2.969,-1.527,-2.898,-1.529,-2.827,-1.543,-2.76,-1.567,-2.697,-1.601,-2.64,-1.644,-2.622,-1.662,-2.659,-1.662,-2.671,-1.651,-2.726,-1.613,-2.785,-1.584,-2.849,-1.563,-2.914,-1.553,-2.981,-1.553,-3.047,-1.562,-3.11,-1.581],[14,-2.536,-1.657,-2.622,-1.496,-2.519,-1.496,-2.485,-1.662,-2.534,-1.662],[14,-0.631,-1.61,-0.686,-1.647,-0.702,-1.662,-0.74,-1.662,-0.695,-1.622,-0.635,-1.583,-0.57,-1.554,-0.5,-1.535,-0.429,-1.527,-0.358,-1.529,-0.287,-1.543,-0.22,-1.567,-0.157,-1.601,-0.1,-1.644,-0.082,-1.662,-0.119,-1.662,-0.131,-1.651,-0.186,-1.613,-0.245,-1.584,-0.309,-1.563,-0.374,-1.553,-0.441,-1.553,-0.507,-1.562,-0.57,-1.581],[14,0.004,-1.657,-0.082,-1.496,0.021,-1.496,0.055,-1.662,0.006,-1.662],[14,1.854,-1.647,1.838,-1.662,1.8,-1.662,1.845,-1.622,1.905,-1.583,1.97,-1.554,2.04,-1.535,2.111,-1.527,2.182,-1.529,2.253,-1.543,2.32,-1.567,2.383,-1.601,2.44,-1.644,2.458,-1.662,2.421,-1.662,2.409,-1.651,2.354,-1.613,2.295,-1.584,2.231,-1.563,2.166,-1.553,2.099,-1.553,2.033,-1.562,1.97,-1.581,1.909,-1.61],[14,2.544,-1.657,2.458,-1.496,2.561,-1.496,2.595,-1.662,2.546,-1.662],[14,0.584,-1.647,0.568,-1.662,0.53,-1.662,0.575,-1.622,0.635,-1.583,0.7,-1.554,0.77,-1.535,0.841,-1.527,0.912,-1.529,0.983,-1.543,1.05,-1.567,1.113,-1.601,1.17,-1.644,1.188,-1.662,1.151,-1.662,1.139,-1.651,1.084,-1.613,1.025,-1.584,0.961,-1.563,0.896,-1.553,0.829,-1.553,0.763,-1.562,0.7,-1.581,0.639,-1.61],[14,1.274,-1.657,1.188,-1.496,1.291,-1.496,1.325,-1.662,1.276,-1.662],[15,-1.384,-1.437,-1.421,-1.33,-1.282,-1.33,-1.249,-1.496,-1.352,-1.496],[15,-2.654,-1.437,-2.691,-1.33,-2.552,-1.33,-2.519,-1.496,-2.622,-1.496],[15,-0.114,-1.437,-0.151,-1.33,-0.012,-1.33,0.021,-1.496,-0.082,-1.496],[15,2.426,-1.437,2.389,-1.33,2.528,-1.33,2.561,-1.496,2.458,-1.496],[15,1.156,-1.437,1.119,-1.33,1.258,-1.33,1.291,-1.496,1.188,-1.496],[16,-1.466,-1.202,-1.473,-1.164,-1.306,-1.164,-1.304,-1.219,-1.282,-1.33,-1.421,-1.33],[16,-2.736,-1.202,-2.743,-1.164,-2.576,-1.164,-2.574,-1.219,-2.552,-1.33,-2.691,-1.33],[16,-1.908,-1.175,-1.908,-1.192,-1.903,-1.208,-1.894,-1.222,-1.883,-1.238,-1.879,-1.258,-1.882,-1.277,-1.891,-1.294,-1.906,-1.307,-1.925,-1.314,-1.944,-1.314,-1.963,-1.307,-1.978,-1.294,-1.987,-1.277,-1.99,-1.258,-1.986,-1.238,-1.975,-1.222,-1.966,-1.208,-1.961,-1.192,-1.961,-1.175,-1.962,-1.164,-1.907,-1.164],[16,-3.178,-1.175,-3.178,-1.192,-3.173,-1.208,-3.164,-1.222,-3.153,-1.238,-3.149,-1.258,-3.152,-1.277,-3.161,-1.294,-3.176,-1.307,-3.195,-1.314,-3.214,-1.314,-3.233,-1.307,-3.248,-1.294,-3.257,-1.277,-3.26,-1.258,-3.256,-1.238,-3.245,-1.222,-3.236,-1.208,-3.231,-1.192,-3.231,-1.175,-3.232,-1.164,-3.177,-1.164],[16,-0.196,-1.202,-0.203,-1.164,-0.036,-1.164,-0.034,-1.219,-0.012,-1.33,-0.151,-1.33],[16,-0.638,-1.175,-0.638,-1.192,-0.633,-1.208,-0.624,-1.222,-0.613,-1.238,-0.609,-1.258,-0.612,-1.277,-0.621,-1.294,-0.636,-1.307,-0.655,-1.314,-0.674,-1.314,-0.693,-1.307,-0.708,-1.294,-0.717,-1.277,-0.72,-1.258,-0.716,-1.238,-0.705,-1.222,-0.696,-1.208,-0.691,-1.192,-0.691,-1.175,-0.692,-1.164,-0.637,-1.164],[16,0.632,-1.175,0.632,-1.192,0.637,-1.208,0.646,-1.222,0.657,-1.238,0.661,-1.258,0.658,-1.277,0.649,-1.294,0.634,-1.307,0.615,-1.314,0.596,-1.314,0.577,-1.307,0.562,-1.294,0.553,-1.277,0.55,-1.258,0.554,-1.238,0.565,-1.222,0.574,-1.208,0.579,-1.192,0.579,-1.175,0.578,-1.164,0.633,-1.164],[16,2.344,-1.202,2.337,-1.164,2.504,-1.164,2.506,-1.219,2.528,-1.33,2.389,-1.33],[16,1.074,-1.202,1.067,-1.164,1.234,-1.164,1.236,-1.219,1.258,-1.33,1.119,-1.33],[16,1.902,-1.175,1.902,-1.192,1.907,-1.208,1.916,-1.222,1.927,-1.238,1.931,-1.258,1.928,-1.277,1.919,-1.294,1.904,-1.307,1.885,-1.314,1.866,-1.314,1.847,-1.307,1.832,-1.294,1.823,-1.277,1.82,-1.258,1.824,-1.238,1.835,-1.222,1.844,-1.208,1.849,-1.192,1.849,-1.175,1.848,-1.164,1.903,-1.164],[17,-1.503,-0.997,-1.309,-0.997,-1.306,-1.164,-1.473,-1.164],[17,-2.773,-0.997,-2.579,-0.997,-2.576,-1.164,-2.743,-1.164],[17,-1.907,-1.164,-1.962,-1.164,-1.979,-0.997,-1.892,-0.997],[17,-3.177,-1.164,-3.232,-1.164,-3.249,-0.997,-3.162,-0.997],[17,-0.233,-0.997,-0.039,-0.997,-0.036,-1.164,-0.203,-1.164],[17,-0.637,-1.164,-0.692,-1.164,-0.709,-0.997,-0.622,-0.997],[17,0.633,-1.164,0.578,-1.164,0.561,-0.997,0.648,-0.997],[17,2.307,-0.997,2.501,-0.997,2.504,-1.164,2.337,-1.164],[17,1.037,-0.997,1.231,-0.997,1.234,-1.164,1.067,-1.164],[17,1.903,-1.164,1.848,-1.164,1.831,-0.997,1.918,-0.997],[18,-1.511,-0.956,-1.515,-0.831,-1.313,-0.831,-1.309,-0.997,-1.503,-0.997],[18,-2.781,-0.956,-2.785,-0.831,-2.583,-0.831,-2.579,-0.997,-2.773,-0.997],[18,-1.892,-0.997,-1.979,-0.997,-1.996,-0.831,-1.876,-0.831],[18,-3.162,-0.997,-3.249,-0.997,-3.266,-0.831,-3.146,-0.831],[18,-0.241,-0.956,-0.245,-0.831,-0.043,-0.831,-0.039,-0.997,-0.233,-0.997],[18,-0.622,-0.997,-0.709,-0.997,-0.726,-0.831,-0.606,-0.831],[18,0.648,-0.997,0.561,-0.997,0.544,-0.831,0.664,-0.831],[18,2.299,-0.956,2.295,-0.831,2.497,-0.831,2.501,-0.997,2.307,-0.997],[18,1.029,-0.956,1.025,-0.831,1.227,-0.831,1.231,-0.997,1.037,-0.997],[18,1.918,-0.997,1.831,-0.997,1.814,-0.831,1.934,-0.831],[19,-1.522,-0.665,-1.317,-0.665,-1.313,-0.831,-1.515,-0.831],[19,-2.792,-0.665,-2.587,-0.665,-2.583,-0.831,-2.785,-0.831],[19,-1.876,-0.831,-1.996,-0.831,-2.013,-0.665,-1.861,-0.665],[19,-3.146,-0.831,-3.266,-0.831,-3.283,-0.665,-3.131,-0.665],[19,-0.252,-0.665,-0.047,-0.665,-0.043,-0.831,-0.245,-0.831],[19,-0.606,-0.831,-0.726,-0.831,-0.743,-0.665,-0.591,-0.665],[19,0.664,-0.831,0.544,-0.831,0.527,-0.665,0.679,-0.665],[19,2.288,-0.665,2.493,-0.665,2.497,-0.831,2.295,-0.831],[19,1.018,-0.665,1.223,-0.665,1.227,-0.831,1.025,-0.831],[19,1.934,-0.831,1.814,-0.831,1.797,-0.665,1.949,-0.665],[20,-1.528,-0.499,-1.315,-0.499,-1.317,-0.652,-1.317,-0.665,-1.522,-0.665],[20,-2.798,-0.499,-2.585,-0.499,-2.587,-0.652,-2.587,-0.665,-2.792,-0.665],[20,-1.861,-0.665,-2.013,-0.665,-2.03,-0.499,-1.846,-0.499],[20,-3.131,-0.665,-3.283,-0.665,-3.3,-0.499,-3.116,-0.499],[20,-0.258,-0.499,-0.045,-0.499,-0.047,-0.652,-0.047,-0.665,-0.252,-0.665],[20,-0.591,-0.665,-0.743,-0.665,-0.76,-0.499,-0.576,-0.499],[20,0.679,-0.665,0.527,-0.665,0.51,-0.499,0.694,-0.499],[20,2.282,-0.499,2.495,-0.499,2.493,-0.652,2.493,-0.665,2.288,-0.665],[20,1.012,-0.499,1.225,-0.499,1.223,-0.652,1.223,-0.665,1.018,-0.665],[20,1.949,-0.665,1.797,-0.665,1.78,-0.499,1.964,-0.499],[21,-1.534,-0.332,-1.313,-0.332,-1.315,-0.499,-1.528,-0.499],[21,-2.804,-0.332,-2.583,-0.332,-2.585,-0.499,-2.798,-0.499],[21,-1.846,-0.499,-2.03,-0.499,-2.047,-0.332,-1.83,-0.332],[21,-3.116,-0.499,-3.3,-0.499,-3.317,-0.332,-3.1,-0.332],[21,-0.264,-0.332,-0.043,-0.332,-0.045,-0.499,-0.258,-0.499],[21,-0.576,-0.499,-0.76,-0.499,-0.777,-0.332,-0.56,-0.332],[21,0.694,-0.499,0.51,-0.499,0.493,-0.332,0.71,-0.332],[21,2.276,-0.332,2.497,-0.332,2.495,-0.499,2.282,-0.499],[21,1.006,-0.332,1.227,-0.332,1.225,-0.499,1.012,-0.499],[21,1.964,-0.499,1.78,-0.499,1.763,-0.332,1.98,-0.332],[22,-1.541,-0.166,-1.312,-0.166,-1.313,-0.332,-1.534,-0.332],[22,-2.811,-0.166,-2.582,-0.166,-2.583,-0.332,-2.804,-0.332],[22,-1.83,-0.332,-2.047,-0.332,-2.054,-0.264,-2.053,-0.166,-1.815,-0.166],[22,-3.1,-0.332,-3.317,-0.332,-3.324,-0.264,-3.323,-0.166,-3.085,-0.166],[22,-0.271,-0.166,-0.042,-0.166,-0.043,-0.332,-0.264,-0.332],[22,-0.56,-0.332,-0.777,-0.332,-0.784,-0.264,-0.783,-0.166,-0.545,-0.166],[22,0.71,-0.332,0.493,-0.332,0.486,-0.264,0.487,-0.166,0.725,-0.166],[22,2.269,-0.166,2.498,-0.166,2.497,-0.332,2.276,-0.332],[22,0.999,-0.166,1.228,-0.166,1.227,-0.332,1.006,-0.332],[22,1.98,-0.332,1.763,-0.332,1.756,-0.264,1.757,-0.166,1.995,-0.166],[23,-1.547,0.0,-1.31,0.0,-1.312,-0.166,-1.541,-0.166],[23,-2.817,0.0,-2.58,0.0,-2.582,-0.166,-2.811,-0.166],[23,-1.81,-0.111,-1.815,-0.166,-2.053,-0.166,-2.051,0.0,-1.814,0.0],[23,-3.08,-0.111,-3.085,-0.166,-3.323,-0.166,-3.321,0.0,-3.084,0.0],[23,-0.277,0.0,-0.04,0.0,-0.042,-0.166,-0.271,-0.166],[23,-0.54,-0.111,-0.545,-0.166,-0.783,-0.166,-0.781,0.0,-0.544,0.0],[23,0.73,-0.111,0.725,-0.166,0.487,-0.166,0.489,0.0,0.726,0.0],[23,2.263,0.0,2.5,0.0,2.498,-0.166,2.269,-0.166],[23,0.993,0.0,1.23,0.0,1.228,-0.166,0.999,-0.166],[23,2.0,-0.111,1.995,-0.166,1.757,-0.166,1.759,0.0,1.996,0.0],[24,-1.551,0.111,-1.546,0.166,-1.308,0.166,-1.31,0.0,-1.547,0.0],[24,-2.821,0.111,-2.816,0.166,-2.578,0.166,-2.58,0.0,-2.817,0.0],[24,-1.814,0.0,-2.051,0.0,-2.049,0.166,-1.82,0.166],[24,-3.084,0.0,-3.321,0.0,-3.319,0.166,-3.09,0.166],[24,-0.281,0.111,-0.276,0.166,-0.038,0.166,-0.04,0.0,-0.277,0.0],[24,-0.544,0.0,-0.781,0.0,-0.779,0.166,-0.55,0.166],[24,0.726,0.0,0.489,0.0,0.491,0.166,0.72,0.166],[24,2.259,0.111,2.264,0.166,2.502,0.166,2.5,0.0,2.263,0.0],[24,0.989,0.111,0.994,0.166,1.232,0.166,1.23,0.0,0.993,0.0],[24,1.996,0.0,1.759,0.0,1.761,0.166,1.99,0.166],[25,-1.531,0.332,-1.314,0.332,-1.307,0.264,-1.308,0.166,-1.546,0.166],[25,-2.801,0.332,-2.584,0.332,-2.577,0.264,-2.578,0.166,-2.816,0.166],[25,-1.82,0.166,-2.049,0.166,-2.048,0.332,-1.827,0.332],[25,-3.09,0.166,-3.319,0.166,-3.318,0.332,-3.097,0.332],[25,-0.261,0.332,-0.044,0.332,-0.037,0.264,-0.038,0.166,-0.276,0.166],[25,-0.55,0.166,-0.779,0.166,-0.778,0.332,-0.557,0.332],[25,0.72,0.166,0.491,0.166,0.492,0.332,0.713,0.332],[25,2.279,0.332,2.496,0.332,2.503,0.264,2.502,0.166,2.264,0.166],[25,1.009,0.332,1.226,0.332,1.233,0.264,1.232,0.166,0.994,0.166],[25,1.99,0.166,1.761,0.166,1.762,0.332,1.983,0.332],[26,-1.516,0.499,-1.331,0.499,-1.314,0.332,-1.531,0.332],[26,-2.786,0.499,-2.601,0.499,-2.584,0.332,-2.801,0.332],[26,-1.827,0.332,-2.048,0.332,-2.046,0.499,-1.833,0.499],[26,-3.097,0.332,-3.318,0.332,-3.316,0.499,-3.103,0.499],[26,-0.246,0.499,-0.061,0.499,-0.044,0.332,-0.261,0.332],[26,-0.557,0.332,-0.778,0.332,-0.776,0.499,-0.563,0.499],[26,0.713,0.332,0.492,0.332,0.494,0.499,0.707,0.499],[26,2.294,0.499,2.479,0.499,2.496,0.332,2.279,0.332],[26,1.024,0.499,1.209,0.499,1.226,0.332,1.009,0.332],[26,1.983,0.332,1.762,0.332,1.764,0.499,1.977,0.499],[27,-1.5,0.665,-1.348,0.665,-1.331,0.499,-1.516,0.499],[27,-2.77,0.665,-2.618,0.665,-2.601,0.499,-2.786,0.499],[27,-1.833,0.499,-2.046,0.499,-2.044,0.652,-2.045,0.665,-1.839,0.665],[27,-3.103,0.499,-3.316,0.499,-3.314,0.652,-3.315,0.665,-3.109,0.665],[27,-0.23,0.665,-0.078,0.665,-0.061,0.499,-0.246,0.499],[27,-0.563,0.499,-0.776,0.499,-0.774,0.652,-0.775,0.665,-0.569,0.665],[27,0.707,0.499,0.494,0.499,0.496,0.652,0.495,0.665,0.701,0.665],[27,2.31,0.665,2.462,0.665,2.479,0.499,2.294,0.499],[27,1.04,0.665,1.192,0.665,1.209,0.499,1.024,0.499],[27,1.977,0.499,1.764,0.499,1.766,0.652,1.765,0.665,1.971,0.665],[28,-1.485,0.831,-1.365,0.831,-1.348,0.665,-1.5,0.665],[28,-2.755,0.831,-2.635,0.831,-2.618,0.665,-2.77,0.665],[28,-1.839,0.665,-2.045,0.665,-2.048,0.831,-1.846,0.831],[28,-3.109,0.665,-3.315,0.665,-3.318,0.831,-3.116,0.831],[28,-0.215,0.831,-0.095,0.831,-0.078,0.665,-0.23,0.665],[28,-0.569,0.665,-0.775,0.665,-0.778,0.831,-0.576,0.831],[28,0.701,0.665,0.495,0.665,0.492,0.831,0.694,0.831],[28,2.325,0.831,2.445,0.831,2.462,0.665,2.31,0.665],[28,1.055,0.831,1.175,0.831,1.192,0.665,1.04,0.665],[28,1.971,0.665,1.765,0.665,1.762,0.831,1.964,0.831],[29,-1.47,0.997,-1.382,0.997,-1.365,0.831,-1.485,0.831],[29,-2.74,0.997,-2.652,0.997,-2.635,0.831,-2.755,0.831],[29,-1.851,0.956,-1.846,0.831,-2.048,0.831,-2.052,0.997,-1.858,0.997],[29,-3.121,0.956,-3.116,0.831,-3.318,0.831,-3.322,0.997,-3.128,0.997],[29,-0.2,0.997,-0.112,0.997,-0.095,0.831,-0.215,0.831],[29,-0.581,0.956,-0.576,0.831,-0.778,0.831,-0.782,0.997,-0.588,0.997],[29,0.689,0.956,0.694,0.831,0.492,0.831,0.488,0.997,0.682,0.997],[29,2.34,0.997,2.428,0.997,2.445,0.831,2.325,0.831],[29,1.07,0.997,1.158,0.997,1.175,0.831,1.055,0.831],[29,1.959,0.956,1.964,0.831,1.762,0.831,1.758,0.997,1.952,0.997],[30,-1.454,1.164,-1.399,1.164,-1.382,0.997,-1.47,0.997],[30,-2.724,1.164,-2.669,1.164,-2.652,0.997,-2.74,0.997],[30,-1.858,0.997,-2.052,0.997,-2.056,1.164,-1.889,1.164],[30,-3.128,0.997,-3.322,0.997,-3.326,1.164,-3.159,1.164],[30,-0.184,1.164,-0.129,1.164,-0.112,0.997,-0.2,0.997],[30,-0.588,0.997,-0.782,0.997,-0.786,1.164,-0.619,1.164],[30,0.682,0.997,0.488,0.997,0.484,1.164,0.651,1.164],[30,2.356,1.164,2.411,1.164,2.428,0.997,2.34,0.997],[30,1.086,1.164,1.141,1.164,1.158,0.997,1.07,0.997],[30,1.952,0.997,1.758,0.997,1.754,1.164,1.921,1.164],[31,-1.453,1.175,-1.453,1.192,-1.458,1.208,-1.467,1.222,-1.478,1.238,-1.482,1.258,-1.479,1.277,-1.47,1.294,-1.455,1.307,-1.436,1.314,-1.417,1.314,-1.398,1.307,-1.383,1.294,-1.374,1.277,-1.371,1.258,-1.375,1.238,-1.386,1.222,-1.395,1.208,-1.4,1.192,-1.4,1.175,-1.399,1.164,-1.454,1.164],[31,-2.723,1.175,-2.723,1.192,-2.728,1.208,-2.737,1.222,-2.748,1.238,-2.752,1.258,-2.749,1.277,-2.74,1.294,-2.725,1.307,-2.706,1.314,-2.687,1.314,-2.668,1.307,-2.653,1.294,-2.644,1.277,-2.641,1.258,-2.645,1.238,-2.656,1.222,-2.665,1.208,-2.67,1.192,-2.67,1.175,-2.669,1.164,-2.724,1.164],[31,-1.895,1.202,-1.889,1.164,-2.056,1.164,-2.057,1.219,-2.079,1.33,-1.94,1.33],[31,-3.165,1.202,-3.159,1.164,-3.326,1.164,-3.327,1.219,-3.349,1.33,-3.21,1.33],[31,-0.183,1.175,-0.183,1.192,-0.188,1.208,-0.197,1.222,-0.208,1.238,-0.212,1.258,-0.209,1.277,-0.2,1.294,-0.185,1.307,-0.166,1.314,-0.147,1.314,-0.128,1.307,-0.113,1.294,-0.104,1.277,-0.101,1.258,-0.105,1.238,-0.116,1.222,-0.125,1.208,-0.13,1.192,-0.13,1.175,-0.129,1.164,-0.184,1.164],[31,-0.625,1.202,-0.619,1.164,-0.786,1.164,-0.787,1.219,-0.809,1.33,-0.67,1.33],[31,0.645,1.202,0.651,1.164,0.484,1.164,0.483,1.219,0.461,1.33,0.6,1.33],[31,2.357,1.175,2.357,1.192,2.352,1.208,2.343,1.222,2.332,1.238,2.328,1.258,2.331,1.277,2.34,1.294,2.355,1.307,2.374,1.314,2.393,1.314,2.412,1.307,2.427,1.294,2.436,1.277,2.439,1.258,2.435,1.238,2.424,1.222,2.415,1.208,2.41,1.192,2.41,1.175,2.411,1.164,2.356,1.164],[31,1.087,1.175,1.087,1.192,1.082,1.208,1.073,1.222,1.062,1.238,1.058,1.258,1.061,1.277,1.07,1.294,1.085,1.307,1.104,1.314,1.123,1.314,1.142,1.307,1.157,1.294,1.166,1.277,1.169,1.258,1.165,1.238,1.154,1.222,1.145,1.208,1.14,1.192,1.14,1.175,1.141,1.164,1.086,1.164],[31,1.915,1.202,1.921,1.164,1.754,1.164,1.753,1.219,1.731,1.33,1.87,1.33],[32,-1.978,1.437,-1.94,1.33,-2.079,1.33,-2.112,1.496,-2.009,1.496],[32,-3.248,1.437,-3.21,1.33,-3.349,1.33,-3.382,1.496,-3.279,1.496],[32,-0.708,1.437,-0.67,1.33,-0.809,1.33,-0.842,1.496,-0.739,1.496],[32,0.562,1.437,0.6,1.33,0.461,1.33,0.428,1.496,0.531,1.496],[32,1.832,1.437,1.87,1.33,1.731,1.33,1.698,1.496,1.801,1.496],[33,-1.461,1.61,-1.405,1.647,-1.389,1.662,-1.351,1.662,-1.396,1.622,-1.456,1.583,-1.522,1.554,-1.591,1.535,-1.662,1.527,-1.734,1.529,-1.804,1.543,-1.871,1.567,-1.934,1.601,-1.992,1.644,-2.009,1.662,-1.972,1.662,-1.96,1.651,-1.905,1.613,-1.846,1.584,-1.782,1.563,-1.717,1.553,-1.65,1.553,-1.584,1.562,-1.521,1.581],[33,-2.095,1.657,-2.009,1.496,-2.112,1.496,-2.146,1.662,-2.097,1.662],[33,-2.731,1.61,-2.675,1.647,-2.659,1.662,-2.621,1.662,-2.666,1.622,-2.726,1.583,-2.792,1.554,-2.861,1.535,-2.932,1.527,-3.004,1.529,-3.074,1.543,-3.141,1.567,-3.204,1.601,-3.262,1.644,-3.279,1.662,-3.242,1.662,-3.23,1.651,-3.175,1.613,-3.116,1.584,-3.052,1.563,-2.987,1.553,-2.92,1.553,-2.854,1.562,-2.791,1.581],[33,-3.365,1.657,-3.279,1.496,-3.382,1.496,-3.416,1.662,-3.367,1.662],[33,-0.191,1.61,-0.135,1.647,-0.119,1.662,-0.081,1.662,-0.126,1.622,-0.186,1.583,-0.252,1.554,-0.321,1.535,-0.392,1.527,-0.464,1.529,-0.534,1.543,-0.601,1.567,-0.664,1.601,-0.722,1.644,-0.739,1.662,-0.702,1.662,-0.69,1.651,-0.635,1.613,-0.576,1.584,-0.512,1.563,-0.447,1.553,-0.38,1.553,-0.314,1.562,-0.251,1.581],[33,-0.825,1.657,-0.739,1.496,-0.842,1.496,-0.876,1.662,-0.827,1.662],[33,1.135,1.647,1.151,1.662,1.189,1.662,1.144,1.622,1.084,1.583,1.018,1.554,0.949,1.535,0.878,1.527,0.806,1.529,0.736,1.543,0.669,1.567,0.606,1.601,0.548,1.644,0.531,1.662,0.568,1.662,0.58,1.651,0.635,1.613,0.694,1.584,0.758,1.563,0.823,1.553,0.89,1.553,0.956,1.562,1.019,1.581,1.079,1.61],[33,0.445,1.657,0.531,1.496,0.428,1.496,0.394,1.662,0.443,1.662],[33,2.405,1.647,2.421,1.662,2.459,1.662,2.414,1.622,2.354,1.583,2.288,1.554,2.219,1.535,2.148,1.527,2.076,1.529,2.006,1.543,1.939,1.567,1.876,1.601,1.818,1.644,1.801,1.662,1.838,1.662,1.85,1.651,1.905,1.613,1.964,1.584,2.028,1.563,2.093,1.553,2.16,1.553,2.226,1.562,2.289,1.581,2.349,1.61],[33,1.715,1.657,1.801,1.496,1.698,1.496,1.664,1.662,1.713,1.662],[34,-1.357,1.692,-1.315,1.744,-1.281,1.802,-1.271,1.829,-1.244,1.829,-1.26,1.787,-1.297,1.725,-1.343,1.67,-1.351,1.662,-1.389,1.662],[34,-2.041,1.696,-2.055,1.705,-2.071,1.708,-2.087,1.701,-2.097,1.689,-2.1,1.672,-2.097,1.662,-2.146,1.662,-2.168,1.774,-2.17,1.794,-2.163,1.812,-2.149,1.826,-2.142,1.829,-2.105,1.829,-2.094,1.823,-2.082,1.807,-2.082,1.807,-2.049,1.749,-2.008,1.697,-1.972,1.662,-2.009,1.662],[34,-2.627,1.692,-2.585,1.744,-2.551,1.802,-2.541,1.829,-2.514,1.829,-2.53,1.787,-2.567,1.725,-2.613,1.67,-2.621,1.662,-2.659,1.662],[34,-3.311,1.696,-3.325,1.705,-3.341,1.708,-3.357,1.701,-3.367,1.689,-3.37,1.672,-3.367,1.662,-3.416,1.662,-3.438,1.774,-3.44,1.794,-3.433,1.812,-3.419,1.826,-3.412,1.829,-3.375,1.829,-3.364,1.823,-3.352,1.807,-3.352,1.807,-3.319,1.749,-3.278,1.697,-3.242,1.662,-3.279,1.662],[34,-0.087,1.692,-0.045,1.744,-0.011,1.802,-0.001,1.829,0.026,1.829,0.01,1.787,-0.027,1.725,-0.073,1.67,-0.081,1.662,-0.119,1.662],[34,-0.771,1.696,-0.785,1.705,-0.801,1.708,-0.817,1.701,-0.827,1.689,-0.83,1.672,-0.827,1.662,-0.876,1.662,-0.898,1.774,-0.9,1.794,-0.893,1.812,-0.879,1.826,-0.872,1.829,-0.835,1.829,-0.824,1.823,-0.812,1.807,-0.812,1.807,-0.779,1.749,-0.738,1.697,-0.702,1.662,-0.739,1.662],[34,1.183,1.692,1.225,1.744,1.259,1.802,1.269,1.829,1.296,1.829,1.28,1.787,1.243,1.725,1.197,1.67,1.189,1.662,1.151,1.662],[34,0.499,1.696,0.485,1.705,0.469,1.708,0.453,1.701,0.443,1.689,0.44,1.672,0.443,1.662,0.394,1.662,0.372,1.774,0.37,1.794,0.377,1.812,0.391,1.826,0.398,1.829,0.435,1.829,0.446,1.823,0.458,1.807,0.458,1.807,0.491,1.749,0.532,1.697,0.568,1.662,0.531,1.662],[34,2.453,1.692,2.495,1.744,2.529,1.802,2.539,1.829,2.566,1.829,2.55,1.787,2.513,1.725,2.467,1.67,2.459,1.662,2.421,1.662],[34,1.769,1.696,1.755,1.705,1.739,1.708,1.723,1.701,1.713,1.689,1.71,1.672,1.713,1.662,1.664,1.662,1.642,1.774,1.64,1.794,1.647,1.812,1.661,1.826,1.668,1.829,1.705,1.829,1.716,1.823,1.728,1.807,1.728,1.807,1.761,1.749,1.802,1.697,1.838,1.662,1.801,1.662],[35,-1.257,1.864,-1.242,1.929,-1.237,1.995,-1.212,1.995,-1.217,1.923,-1.234,1.854,-1.244,1.829,-1.271,1.829],[35,-2.131,1.833,-2.111,1.832,-2.105,1.829,-2.142,1.829],[35,-2.527,1.864,-2.512,1.929,-2.507,1.995,-2.482,1.995,-2.487,1.923,-2.504,1.854,-2.514,1.829,-2.541,1.829],[35,-3.401,1.833,-3.381,1.832,-3.375,1.829,-3.412,1.829],[35,0.013,1.864,0.028,1.929,0.033,1.995,0.058,1.995,0.053,1.923,0.036,1.854,0.026,1.829,-0.001,1.829],[35,-0.861,1.833,-0.841,1.832,-0.835,1.829,-0.872,1.829],[35,1.283,1.864,1.298,1.929,1.303,1.995,1.328,1.995,1.323,1.923,1.306,1.854,1.296,1.829,1.269,1.829],[35,0.409,1.833,0.429,1.832,0.435,1.829,0.398,1.829],[35,2.553,1.864,2.568,1.929,2.573,1.995,2.598,1.995,2.593,1.923,2.576,1.854,2.566,1.829,2.539,1.829],[35,1.679,1.833,1.699,1.832,1.705,1.829,1.668,1.829],[36,-1.237,1.995,-1.242,2.061,-1.257,2.126,-1.271,2.161,-1.244,2.161,-1.234,2.136,-1.217,2.066,-1.212,1.995,-1.212,1.995,-1.237,1.995],[36,-2.111,2.158,-2.131,2.157,-2.142,2.161,-2.105,2.161],[36,-2.507,1.995,-2.512,2.061,-2.527,2.126,-2.541,2.161,-2.514,2.161,-2.504,2.136,-2.487,2.066,-2.482,1.995,-2.482,1.995,-2.507,1.995],[36,-3.381,2.158,-3.401,2.157,-3.412,2.161,-3.375,2.161],[36,0.033,1.995,0.028,2.061,0.013,2.126,-0.001,2.161,0.026,2.161,0.036,2.136,0.053,2.066,0.058,1.995,0.058,1.995,0.033,1.995],[36,-0.841,2.158,-0.861,2.157,-0.872,2.161,-0.835,2.161],[36,1.303,1.995,1.298,2.061,1.283,2.126,1.269,2.161,1.296,2.161,1.306,2.136,1.323,2.066,1.328,1.995,1.328,1.995,1.303,1.995],[36,0.429,2.158,0.409,2.157,0.398,2.161,0.435,2.161],[36,2.573,1.995,2.568,2.061,2.553,2.126,2.539,2.161,2.566,2.161,2.576,2.136,2.593,2.066,2.598,1.995,2.598,1.995,2.573,1.995],[36,1.699,2.158,1.679,2.157,1.668,2.161,1.705,2.161],[37,-1.281,2.188,-1.315,2.246,-1.357,2.297,-1.389,2.327,-1.351,2.327,-1.343,2.32,-1.297,2.264,-1.26,2.203,-1.244,2.161,-1.271,2.161],[37,-2.008,2.293,-2.049,2.241,-2.082,2.183,-2.094,2.167,-2.105,2.161,-2.142,2.161,-2.149,2.164,-2.163,2.178,-2.17,2.196,-2.168,2.215,-2.146,2.327,-2.097,2.327,-2.1,2.317,-2.097,2.301,-2.087,2.288,-2.071,2.282,-2.055,2.284,-2.041,2.294,-2.009,2.327,-1.972,2.327],[37,-2.551,2.188,-2.585,2.246,-2.627,2.297,-2.659,2.327,-2.621,2.327,-2.613,2.32,-2.567,2.264,-2.53,2.203,-2.514,2.161,-2.541,2.161],[37,-3.278,2.293,-3.319,2.241,-3.352,2.183,-3.364,2.167,-3.375,2.161,-3.412,2.161,-3.419,2.164,-3.433,2.178,-3.44,2.196,-3.438,2.215,-3.416,2.327,-3.367,2.327,-3.37,2.317,-3.367,2.301,-3.357,2.288,-3.341,2.282,-3.325,2.284,-3.311,2.294,-3.279,2.327,-3.242,2.327],[37,-0.011,2.188,-0.045,2.246,-0.087,2.297,-0.119,2.327,-0.081,2.327,-0.073,2.32,-0.027,2.264,0.01,2.203,0.026,2.161,-0.001,2.161],[37,-0.738,2.293,-0.779,2.241,-0.812,2.183,-0.824,2.167,-0.835,2.161,-0.872,2.161,-0.879,2.164,-0.893,2.178,-0.9,2.196,-0.898,2.215,-0.876,2.327,-0.827,2.327,-0.83,2.317,-0.827,2.301,-0.817,2.288,-0.801,2.282,-0.785,2.284,-0.771,2.294,-0.739,2.327,-0.702,2.327],[37,1.259,2.188,1.225,2.246,1.183,2.297,1.151,2.327,1.189,2.327,1.197,2.32,1.243,2.264,1.28,2.203,1.296,2.161,1.269,2.161],[37,0.532,2.293,0.491,2.241,0.458,2.183,0.446,2.167,0.435,2.161,0.398,2.161,0.391,2.164,0.377,2.178,0.37,2.196,0.372,2.215,0.394,2.327,0.443,2.327,0.44,2.317,0.443,2.301,0.453,2.288,0.469,2.282,0.485,2.284,0.499,2.294,0.531,2.327,0.568,2.327],[37,2.529,2.188,2.495,2.246,2.453,2.297,2.421,2.327,2.459,2.327,2.467,2.32,2.513,2.264,2.55,2.203,2.566,2.161,2.539,2.161],[37,1.802,2.293,1.761,2.241,1.728,2.183,1.716,2.167,1.705,2.161,1.668,2.161,1.661,2.164,1.647,2.178,1.64,2.196,1.642,2.215,1.664,2.327,1.713,2.327,1.71,2.317,1.713,2.301,1.723,2.288,1.739,2.282,1.755,2.284,1.769,2.294,1.801,2.327,1.838,2.327],[38,-1.405,2.343,-1.461,2.38,-1.521,2.408,-1.584,2.428,-1.65,2.437,-1.717,2.437,-1.782,2.426,-1.846,2.406,-1.905,2.377,-1.96,2.339,-1.972,2.327,-2.009,2.327,-1.992,2.346,-1.934,2.389,-1.871,2.423,-1.804,2.447,-1.734,2.461,-1.662,2.463,-1.591,2.455,-1.522,2.436,-1.456,2.406,-1.396,2.367,-1.351,2.327,-1.389,2.327],[38,-2.112,2.494,-2.009,2.494,-2.095,2.333,-2.097,2.327,-2.146,2.327],[38,-2.675,2.343,-2.731,2.38,-2.791,2.408,-2.854,2.428,-2.92,2.437,-2.987,2.437,-3.052,2.426,-3.116,2.406,-3.175,2.377,-3.23,2.339,-3.242,2.327,-3.279,2.327,-3.262,2.346,-3.204,2.389,-3.141,2.423,-3.074,2.447,-3.004,2.461,-2.932,2.463,-2.861,2.455,-2.792,2.436,-2.726,2.406,-2.666,2.367,-2.621,2.327,-2.659,2.327],[38,-3.382,2.494,-3.279,2.494,-3.365,2.333,-3.367,2.327,-3.416,2.327],[38,-0.135,2.343,-0.191,2.38,-0.251,2.408,-0.314,2.428,-0.38,2.437,-0.447,2.437,-0.512,2.426,-0.576,2.406,-0.635,2.377,-0.69,2.339,-0.702,2.327,-0.739,2.327,-0.722,2.346,-0.664,2.389,-0.601,2.423,-0.534,2.447,-0.464,2.461,-0.392,2.463,-0.321,2.455,-0.252,2.436,-0.186,2.406,-0.126,2.367,-0.081,2.327,-0.119,2.327],[38,-0.842,2.494,-0.739,2.494,-0.825,2.333,-0.827,2.327,-0.876,2.327],[38,1.135,2.343,1.079,2.38,1.019,2.408,0.956,2.428,0.89,2.437,0.823,2.437,0.758,2.426,0.694,2.406,0.635,2.377,0.58,2.339,0.568,2.327,0.531,2.327,0.548,2.346,0.606,2.389,0.669,2.423,0.736,2.447,0.806,2.461,0.878,2.463,0.949,2.455,1.018,2.436,1.084,2.406,1.144,2.367,1.189,2.327,1.151,2.327],[38,0.428,2.494,0.531,2.494,0.445,2.333,0.443,2.327,0.394,2.327],[38,2.405,2.343,2.349,2.38,2.289,2.408,2.226,2.428,2.16,2.437,2.093,2.437,2.028,2.426,1.964,2.406,1.905,2.377,1.85,2.339,1.838,2.327,1.801,2.327,1.818,2.346,1.876,2.389,1.939,2.423,2.006,2.447,2.076,2.461,2.148,2.463,2.219,2.455,2.288,2.436,2.354,2.406,2.414,2.367,2.459,2.327,2.421,2.327],[38,1.698,2.494,1.801,2.494,1.715,2.333,1.713,2.327,1.664,2.327],[39,-2.079,2.66,-1.94,2.66,-1.978,2.553,-2.009,2.494,-2.112,2.494],[39,-3.349,2.66,-3.21,2.66,-3.248,2.553,-3.279,2.494,-3.382,2.494],[39,-0.809,2.66,-0.67,2.66,-0.708,2.553,-0.739,2.494,-0.842,2.494],[39,0.461,2.66,0.6,2.66,0.562,2.553,0.531,2.494,0.428,2.494],[39,1.731,2.66,1.87,2.66,1.832,2.553,1.801,2.494,1.698,2.494],[40,-2.057,2.771,-2.056,2.826,-1.889,2.826,-1.895,2.788,-1.94,2.66,-2.079,2.66],[40,-3.327,2.771,-3.326,2.826,-3.159,2.826,-3.165,2.788,-3.21,2.66,-3.349,2.66],[40,-2.67,2.814,-2.67,2.798,-2.665,2.782,-2.656,2.768,-2.645,2.751,-2.641,2.732,-2.644,2.713,-2.653,2.696,-2.668,2.683,-2.687,2.676,-2.706,2.676,-2.725,2.683,-2.74,2.696,-2.749,2.713,-2.752,2.732,-2.748,2.751,-2.737,2.768,-2.728,2.782,-2.723,2.798,-2.723,2.814,-2.724,2.826,-2.669,2.826],[40,-1.4,2.814,-1.4,2.798,-1.395,2.782,-1.386,2.768,-1.375,2.751,-1.371,2.732,-1.374,2.713,-1.383,2.696,-1.398,2.683,-1.417,2.676,-1.436,2.676,-1.455,2.683,-1.47,2.696,-1.479,2.713,-1.482,2.732,-1.478,2.751,-1.467,2.768,-1.458,2.782,-1.453,2.798,-1.453,2.814,-1.454,2.826,-1.399,2.826],[40,-0.787,2.771,-0.786,2.826,-0.619,2.826,-0.625,2.788,-0.67,2.66,-0.809,2.66],[40,0.483,2.771,0.484,2.826,0.651,2.826,0.645,2.788,0.6,2.66,0.461,2.66],[40,-0.13,2.814,-0.13,2.798,-0.125,2.782,-0.116,2.768,-0.105,2.751,-0.101,2.732,-0.104,2.713,-0.113,2.696,-0.128,2.683,-0.147,2.676,-0.166,2.676,-0.185,2.683,-0.2,2.696,-0.209,2.713,-0.212,2.732,-0.208,2.751,-0.197,2.768,-0.188,2.782,-0.183,2.798,-0.183,2.814,-0.184,2.826,-0.129,2.826],[40,1.753,2.771,1.754,2.826,1.921,2.826,1.915,2.788,1.87,2.66,1.731,2.66],[40,1.14,2.814,1.14,2.798,1.145,2.782,1.154,2.768,1.165,2.751,1.169,2.732,1.166,2.713,1.157,2.696,1.142,2.683,1.123,2.676,1.104,2.676,1.085,2.683,1.07,2.696,1.061,2.713,1.058,2.732,1.062,2.751,1.073,2.768,1.082,2.782,1.087,2.798,1.087,2.814,1.086,2.826,1.141,2.826],[40,2.41,2.814,2.41,2.798,2.415,2.782,2.424,2.768,2.435,2.751,2.439,2.732,2.436,2.713,2.427,2.696,2.412,2.683,2.393,2.676,2.374,2.676,2.355,2.683,2.34,2.696,2.331,2.713,2.328,2.732,2.332,2.751,2.343,2.768,2.352,2.782,2.357,2.798,2.357,2.814,2.356,2.826,2.411,2.826],[41,-2.052,2.992,-1.858,2.992,-1.889,2.826,-2.056,2.826],[41,-3.322,2.992,-3.128,2.992,-3.159,2.826,-3.326,2.826],[41,-2.669,2.826,-2.724,2.826,-2.74,2.992,-2.652,2.992],[41,-1.399,2.826,-1.454,2.826,-1.47,2.992,-1.382,2.992],[41,-0.782,2.992,-0.588,2.992,-0.619,2.826,-0.786,2.826],[41,0.488,2.992,0.682,2.992,0.651,2.826,0.484,2.826],[41,-0.129,2.826,-0.184,2.826,-0.2,2.992,-0.112,2.992],[41,1.758,2.992,1.952,2.992,1.921,2.826,1.754,2.826],[41,1.141,2.826,1.086,2.826,1.07,2.992,1.158,2.992],[41,2.411,2.826,2.356,2.826,2.34,2.992,2.428,2.992],[42,-2.048,3.159,-1.846,3.159,-1.851,3.034,-1.858,2.992,-2.052,2.992],[42,-3.318,3.159,-3.116,3.159,-3.121,3.034,-3.128,2.992,-3.322,2.992],[42,-2.652,2.992,-2.74,2.992,-2.755,3.159,-2.635,3.159],[42,-1.382,2.992,-1.47,2.992,-1.485,3.159,-1.365,3.159],[42,-0.778,3.159,-0.576,3.159,-0.581,3.034,-0.588,2.992,-0.782,2.992],[42,0.492,3.159,0.694,3.159,0.689,3.034,0.682,2.992,0.488,2.992],[42,-0.112,2.992,-0.2,2.992,-0.215,3.159,-0.095,3.159],[42,1.762,3.159,1.964,3.159,1.959,3.034,1.952,2.992,1.758,2.992],[42,1.158,2.992,1.07,2.992,1.055,3.159,1.175,3.159],[42,2.428,2.992,2.34,2.992,2.325,3.159,2.445,3.159],[43,-2.045,3.325,-1.839,3.325,-1.846,3.159,-2.048,3.159],[43,-3.315,3.325,-3.109,3.325,-3.116,3.159,-3.318,3.159],[43,-2.635,3.159,-2.755,3.159,-2.77,3.325,-2.618,3.325],[43,-1.365,3.159,-1.485,3.159,-1.5,3.325,-1.348,3.325],[43,-0.775,3.325,-0.569,3.325,-0.576,3.159,-0.778,3.159],[43,0.495,3.325,0.701,3.325,0.694,3.159,0.492,3.159],[43,-0.095,3.159,-0.215,3.159,-0.23,3.325,-0.078,3.325],[43,1.765,3.325,1.971,3.325,1.964,3.159,1.762,3.159],[43,1.175,3.159,1.055,3.159,1.04,3.325,1.192,3.325],[43,2.445,3.159,2.325,3.159,2.31,3.325,2.462,3.325],[44,-2.044,3.337,-2.046,3.491,-1.833,3.491,-1.839,3.325,-2.045,3.325],[44,-3.314,3.337,-3.316,3.491,-3.103,3.491,-3.109,3.325,-3.315,3.325],[44,-2.618,3.325,-2.77,3.325,-2.786,3.491,-2.601,3.491],[44,-1.348,3.325,-1.5,3.325,-1.516,3.491,-1.331,3.491],[44,-0.774,3.337,-0.776,3.491,-0.563,3.491,-0.569,3.325,-0.775,3.325],[44,0.496,3.337,0.494,3.491,0.707,3.491,0.701,3.325,0.495,3.325],[44,-0.078,3.325,-0.23,3.325,-0.246,3.491,-0.061,3.491],[44,1.766,3.337,1.764,3.491,1.977,3.491,1.971,3.325,1.765,3.325],[44,1.192,3.325,1.04,3.325,1.024,3.491,1.209,3.491],[44,2.462,3.325,2.31,3.325,2.294,3.491,2.479,3.491],[45,-2.048,3.657,-1.827,3.657,-1.833,3.491,-2.046,3.491],[45,-3.318,3.657,-3.097,3.657,-3.103,3.491,-3.316,3.491],[45,-2.601,3.491,-2.786,3.491,-2.801,3.657,-2.584,3.657],[45,-1.331,3.491,-1.516,3.491,-1.531,3.657,-1.314,3.657],[45,-0.778,3.657,-0.557,3.657,-0.563,3.491,-0.776,3.491],[45,0.492,3.657,0.713,3.657,0.707,3.491,0.494,3.491],[45,-0.061,3.491,-0.246,3.491,-0.261,3.657,-0.044,3.657],[45,1.762,3.657,1.983,3.657,1.977,3.491,1.764,3.491],[45,1.209,3.491,1.024,3.491,1.009,3.657,1.226,3.657],[45,2.479,3.491,2.294,3.491,2.279,3.657,2.496,3.657],[46,-2.049,3.824,-1.82,3.824,-1.827,3.657,-2.048,3.657],[46,-3.319,3.824,-3.09,3.824,-3.097,3.657,-3.318,3.657],[46,-2.584,3.657,-2.801,3.657,-2.816,3.824,-2.578,3.824,-2.577,3.726],[46,-1.314,3.657,-1.531,3.657,-1.546,3.824,-1.308,3.824,-1.307,3.726],[46,-0.779,3.824,-0.55,3.824,-0.557,3.657,-0.778,3.657],[46,0.491,3.824,0.72,3.824,0.713,3.657,0.492,3.657],[46,-0.044,3.657,-0.261,3.657,-0.276,3.824,-0.038,3.824,-0.037,3.726],[46,1.761,3.824,1.99,3.824,1.983,3.657,1.762,3.657],[46,1.226,3.657,1.009,3.657,0.994,3.824,1.232,3.824,1.233,3.726],[46,2.496,3.657,2.279,3.657,2.264,3.824,2.502,3.824,2.503,3.726],[47,-2.051,3.99,-1.814,3.99,-1.82,3.824,-2.049,3.824],[47,-3.321,3.99,-3.084,3.99,-3.09,3.824,-3.319,3.824],[47,-2.821,3.878,-2.817,3.99,-2.58,3.99,-2.578,3.824,-2.816,3.824],[47,-1.551,3.878,-1.547,3.99,-1.31,3.99,-1.308,3.824,-1.546,3.824],[47,-0.781,3.99,-0.544,3.99,-0.55,3.824,-0.779,3.824],[47,0.489,3.99,0.726,3.99,0.72,3.824,0.491,3.824],[47,-0.281,3.878,-0.277,3.99,-0.04,3.99,-0.038,3.824,-0.276,3.824],[47,1.759,3.99,1.996,3.99,1.99,3.824,1.761,3.824],[47,0.989,3.878,0.993,3.99,1.23,3.99,1.232,3.824,0.994,3.824],[47,2.259,3.878,2.263,3.99,2.5,3.99,2.502,3.824,2.264,3.824]];     // the cut regions per strip: [strip, x, s, x, s, ...] in mm
+const VY = 0.612, VZ = 0.5;
+
+function mount({ stage, svg, read }, value) {
+  const bag = disposer();
+  let reach = value;
+  const Cm = Cam(45, 0.5, 1.76);
+  const R = (C / (2 * Math.PI)) * W, HX = (L / 2) * W, HY = (C / 2) * W;
+  fit(Cm, [[-HX, -HY, 0], [HX, HY, 0], [HX, -HY, 0], [-HX, HY, 0], [HX, 0, 2 * R], [-HX, 0, 2 * R]], 200, 166);
+  const P = proj(Cm);
+  const g = mk("g", {}, svg);
+  const lay = { farFill: mk("g", {}, g), farLine: mk("g", {}, g), nearFill: mk("g", {}, g), nearLine: mk("g", {}, g) };
+
+  // cut every outline into short pieces, wrap each round the circumference, and file it under its strip
+  const wrapS = (y) => ((y % C) + C) % C - C / 2;
+  const bins = Array.from({ length: N }, () => []);
+  for (const ln of LINES) {
+    for (let q = 0; q + 3 < ln.length; q += 2) {
+      const x0 = ln[q], y0 = ln[q + 1], x1 = ln[q + 2], y1 = ln[q + 3];
+      const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / STEP));
+      for (let k = 0; k < n; k++) {
+        const ax = x0 + ((x1 - x0) * k) / n, ay = y0 + ((y1 - y0) * k) / n, bx = x0 + ((x1 - x0) * (k + 1)) / n, by = y0 + ((y1 - y0) * (k + 1)) / n;
+        const sa = wrapS(ay), sb = wrapS(by);
+        if (Math.abs(sa - sb) > C / 2) continue;                    // this piece crosses the seam: the far side draws it
+        const i = clamp(Math.floor(((sa + sb) / 2 + C / 2) / (C / N)), 0, N - 1);
+        bins[i].push([ax - L / 2, sa, bx - L / 2, sb]);
+      }
+    }
+  }
+  const sAt = (i) => -C / 2 + (C * i) / N;
+  const strips = bins.map((segs, i) => {
+    const lines = mk("g", {}, lay.farLine);
+    return { i, segs, near: null, face: mk("polygon", { class: "fo" }, lay.farFill), lines, cut: mk("path", { class: "nf" }, lines),
+      edge: mk("path", { class: "nf sil" }, lines), limb: mk("path", { class: "nf sil" }, lines) };
+  });
+  const seam = mk("path", { class: "nf hi" }, lay.farLine), lead = mk("path", { class: "nf sil" }, lay.farLine);
+  // the cut regions, filled, strip by strip, so the tube reads as plate with the cuts open
+  for (const h of HOLES) { const st = strips[h[0]]; (st.holesD = st.holesD || []).push(h.slice(1)); }
+  for (const st of strips) if (st.holesD) { st.holes = mk("path", { class: "hole" }, st.lines); st.lines.insertBefore(st.holes, st.lines.firstChild); }
+
+  const sp = spring(REST, { eps: 0.002 });
+  let drawn = NaN;
+  const at = (x, s, c) => { const k = Math.max(c, 1e-4) * (2 * Math.PI) / C, t = s * k; return [x * W, (Math.sin(t) / k) * W, ((1 - Math.cos(t)) / k) * W + Z0]; };
+  const seg2 = (a, b) => { const p = P(...a), q = P(...b); return `M${p[0].toFixed(1)} ${p[1].toFixed(1)}L${q[0].toFixed(1)} ${q[1].toFixed(1)}`; };
+  function draw(c) {
+    if (c === drawn) return;
+    drawn = c;
+    const k = Math.max(c, 1e-4) * (2 * Math.PI) / C;
+    const facing = (s) => -Math.sin(s * k) * VY + Math.cos(s * k) * VZ;
+    for (const st of strips) {
+      const s0 = sAt(st.i), s1 = sAt(st.i + 1), A = at(-L / 2, s0, c), B = at(L / 2, s0, c), Cc = at(L / 2, s1, c), D = at(-L / 2, s1, c);
+      // the plate reaches a little past its strip, so no hairline of the far wall shows between plates
+      const e = 0.2 * (C / N), f0 = Math.max(-C / 2, s0 - e), f1 = Math.min(C / 2, s1 + e);
+      st.face.setAttribute("points", [at(-L / 2, f0, c), at(L / 2, f0, c), at(L / 2, f1, c), at(-L / 2, f1, c)].map((p) => P(...p).map((v) => v.toFixed(1)).join(",")).join(" "));
+      st.cut.setAttribute("d", st.segs.map((q) => seg2(at(q[0], q[1], c), at(q[2], q[3], c))).join(""));
+      if (st.holes) st.holes.setAttribute("d", st.holesD.map((pl) => { let d = ""; for (let j = 0; j < pl.length; j += 2) { const p = P(...at(pl[j], pl[j + 1], c)); d += (j ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1); } return d + "Z"; }).join(""));
+      st.edge.setAttribute("d", seg2(A, D) + seg2(B, Cc));
+      // a limb: where the surface turns from facing the eye to facing away
+      st.limb.setAttribute("d", Math.sign(facing(s0)) !== Math.sign(facing(s1)) ? seg2(A, B) : "");
+      const near = facing((s0 + s1) / 2) < 0;                  // its outside faces the eye: the near wall
+      if (near !== st.near) { st.near = near; (near ? lay.nearFill : lay.farFill).appendChild(st.face); (near ? lay.nearLine : lay.farLine).appendChild(st.lines); }
+      st.face.classList.toggle("inner", !near && c > 0.5);   // the inside of the tube, seen through its open end or its cuts
+    }
+    lead.setAttribute("d", seg2(at(-L / 2, -C / 2, c), at(L / 2, -C / 2, c)));
+    seam.setAttribute("d", seg2(at(-L / 2, C / 2 - 1e-6, c), at(L / 2, C / 2 - 1e-6, c)));
+    strips[0].lines.appendChild(lead); strips[N - 1].lines.appendChild(seam);
+  }
+
+  const B = register(stage, (dt) => { const m = stepS(sp, dt); draw(clamp(sp.x, 0, 1)); return m; });
+  bag.add(B.unregister);
+  let over = false;
+  const say = () => { read.textContent = over ? (sp.t > 0.985 ? "seam" : `wrap ${Math.round(sp.t * 100)}%`) : "rest"; };
+  window.__hlSet = (t) => { window.__hlHold = t; if (!over) { sp.t = t; say(); B.wake(); } };
+  if (window.__hlHold != null) window.__hlSet(window.__hlHold);
+  bag.add(pointer(stage, {
+    move: (p) => { over = true; sp.t = clamp(((p[0] - 70) / 260) * reach, 0, 1); say(); B.wake(); },
+    leave: () => { over = false; sp.t = (window.__hlHold ?? REST); say(); B.wake(); },
+  }));
+  say();
+  bag.add(() => svg.replaceChildren());
+  return { set: (v) => { reach = v; }, destroy: bag.dispose };
+}
+
+hairline({
+  name: "ball-and-socket",
+  means: "The ball and socket flat layout from its DXF curls into its tube; at the seam the cut runs on unbroken.",
+  rules: [1, 5, 6, 8],
+  range: [1, 1.25, 1.6],
+  tour: [[90, 190], [330, 150], [240, 170], null],
+  mount,
+});
+</script>
+</body>
+</html>
